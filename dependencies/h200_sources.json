@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-13",
+  "uvip_base": "32f9d28c966078ef5a4cb4b50d4cd322cd72b385",
+  "sources": [
+    {
+      "source_worktree": "/public/home/wangzihao/projects/AdaViP-main",
+      "target": "code/AdaViP",
+      "commit": "367317d7d9260a16ddd71e6d44838c3fe0bc2ae8",
+      "working_tree_changes": [
+        " M adavip/manifeel/stage2_ablation_workspace.py",
+        " M docs/logs/2026-11-09-manifeel-main-ablations.md",
+        " M scripts/manifeel/train_stage2_l1_s0.py",
+        " M slurm/manifeel/train_stage2_main_ablation.sbatch",
+        "?? adavip/manifeel/streaming_cache.py",
+        "?? tests/test_streaming_cache.py"
+      ]
+    },
+    {
+      "source_worktree": "/public/home/wangzihao/projects/AdaViP-c-teacher-residual",
+      "target": "code/AdaViP",
+      "commit": "7feb1cb453e92c637e7597886039d8a7f447f2b3",
+      "working_tree_changes": []
+    },
+    {
+      "source_worktree": "/public/home/wangzihao/projects/UniVTAC",
+      "target": "benchmarks/UniVTAC/repo",
+      "commit": "2335d59c00571fff032cc7ea0a19703ec147061a",
+      "working_tree_changes": []
+    },
+    {
+      "source_worktree": "/public/home/wangzihao/projects/Tabero",
+      "target": "benchmarks/Tabero/deployment/Tabero",
+      "commit": "27d8d7e70ddf16b1e50c5db80adf74912a304a53",
+      "working_tree_changes": []
+    },
+    {
+      "source_worktree": "/public/home/wangzihao/projects/OpenViTac",
+      "target": "integrations/OpenViTac",
+      "commit": "274183380dc2304e849224c80e60976a887899be",
+      "working_tree_changes": []
+    }
+  ],
+  "note": "Original trees and local Git bundles retained; no asset or environment copies are tracked. AdaViP residual includes all listed uncommitted main changes."
+}

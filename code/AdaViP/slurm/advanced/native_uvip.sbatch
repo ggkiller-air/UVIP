@@ -57,7 +57,7 @@ mkdir -p "${guard}"
 ln -sfn "${UVIP_OUTPUT}/COMPLETE.json" "${guard}/COMPLETE.json"
 ln -sfn "${UVIP_STOP_FILE}" "${guard}/SAFE_STOP.json"
 rm -f -- "${guard}/gpu_memory_reservation.json"
-"${python_bin}" -u "${UVIP_MEMORY_HOLDER_SCRIPT:-/public/home/wangzihao/projects/AdaViP-main/scripts/manifeel/reserve_teacher_gpu_memory.py}" \
+"${python_bin}" -u "${UVIP_MEMORY_HOLDER_SCRIPT:-/public/home/wangzihao/projects/UVIP/code/AdaViP/scripts/manifeel/reserve_teacher_gpu_memory.py}" \
     --hold --fraction .16 --output "${guard}" > "${guard}/holder.log" 2>&1 &
 holder_pid=$!
 monitor_pid=''

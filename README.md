@@ -41,7 +41,7 @@ git push origin main
 
 ## 环境与同步
 
-本机迁移复用现有环境，没有重装；已修复 editable 安装、启动器、激活脚本、依赖链接和 Vulkan ICD 路径。H200 需先保留本地最新训练改动和正在运行的任务，再按[同步 prompt](docs/H200_SYNC_PROMPT.txt)合并与迁移。
+评测机迁移复用现有环境，没有重装；已修复 editable 安装、启动器、激活脚本、依赖链接和 Vulkan ICD 路径。H200 已合并本地训练增量；旧任务与资产路径仍保留，日常源码从此仓库维护。现有环境入口为 `bash scripts/h200_python.sh <manifeel|univtac|tabero|openvitac|ftp1|tabero-vtla> ...`，完整验证及限制见 [H200 同步记录](docs/operations/h200_sync_20261113.md)。
 
 `third_party`、虚拟环境、数据、权重和生成结果不在 GitHub 中。仅 clone 本仓库不会得到完整仿真运行环境；已有机器优先复用原资产。依赖保持 benchmark 各自版本，见[依赖说明](dependencies/README.md)。
 

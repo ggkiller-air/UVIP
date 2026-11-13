@@ -8,7 +8,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-REPORT = Path('/root/Project/UVIP/benchmarks/Tabero/deployment/reports')
+REPORT = (Path(__file__).resolve().parents[1] / 'reports')
 DEST = Path('/data/wangzihao/tabero_rtx/data')
 
 def download(item):

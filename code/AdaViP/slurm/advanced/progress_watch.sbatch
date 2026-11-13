@@ -9,7 +9,7 @@
 #SBATCH --requeue
 set -euo pipefail
 : "${UVIP_RUN_REGISTRY:?registry required}"
-export PYTHONPATH=/public/home/wangzihao/projects/AdaViP-main
+export PYTHONPATH=/public/home/wangzihao/projects/UVIP/code/AdaViP
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export PYTHONDONTWRITEBYTECODE=1
 srun --ntasks=1 --cpus-per-task=1 --cpu-bind=cores \

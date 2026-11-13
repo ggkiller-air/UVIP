@@ -72,7 +72,7 @@ def report(out,c,jobs,status):
     lines+=['',f'[几何分析]({out}/geometry/REPORT.md) · [重放机制汇总]({out}/replay_summary/REPORT.md) · [任务状态]({out}/jobs.json) · [协议]({out}/protocol.json)。',
             '', '同状态动作变化是模型敏感度，不等同真实物体运动；区域干预不是接触干预。不同策略进入区域的概率会变化，不能把近/远区效果相加成贡献率。']
     text='\n'.join(lines)+'\n';(out/'REPORT.md').write_text(text)
-    target=Path('/root/Project/UVIP/reports/analysis.md');start='<!-- L1_MECHANISMS_LIVE_START -->';end='<!-- L1_MECHANISMS_LIVE_END -->'
+    target=(Path(__file__).resolve().parents[4] / 'docs/archive/reports/analysis.md');start='<!-- L1_MECHANISMS_LIVE_START -->';end='<!-- L1_MECHANISMS_LIVE_END -->'
     old=target.read_text()
     if start in old:
         before,tail=old.split(start,1);_,after=tail.split(end,1);new=before+start+'\n'+text+end+after

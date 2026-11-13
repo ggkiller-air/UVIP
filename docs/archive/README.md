@@ -14,3 +14,9 @@
 | 逐次开发与实验记录 | [AdaViP](logs/AdaViP/) · [UniVTAC](logs/UniVTAC/) |
 
 归档保留所有已有文档；整理仅调整位置和内部链接。外部 `/data/...` 证据仍在评测服务器，不上传权重或轨迹。
+
+## H200 历史文档
+
+- [2026-11-04 方法绘图说明](reports/UVIP_Method_For_Figure.md)：保留当时结构说明；当前实现边界以[架构页](../architecture.md)为准。
+- [五路线训练进度旧快照](reports/UVIP_5_Routes_Progress_2026-11-03.md)：文件最后更新时间为 2026-11-09；`human` 为当时交接状态，不是最新评测结论。
+- 2026-11-06 loss 曲线、CSV 与作图脚本仍保留在 H200 `/public/home/wangzihao/projects/uvip_loss_review_20261106/` 及同级 PNG，不作为新结果发布。

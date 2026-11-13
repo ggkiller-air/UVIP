@@ -26,6 +26,6 @@ data = {'pid': os.getpid(), 'init_wall_s': time.monotonic()-start,
         'cuda_visible_devices': os.environ.get('CUDA_VISIBLE_DEVICES'),
         'settings': {key: settings.get(key) for key in
                      ['/renderer/activeGpu', '/renderer/multiGpu/enabled', '/physics/cudaDevice']}}
-Path('/root/Project/UVIP/benchmarks/Tabero/deployment/reports/rtx_probe.json').write_text(json.dumps(data, indent=2))
+(Path(__file__).resolve().parents[1] / 'reports/rtx_probe.json').write_text(json.dumps(data, indent=2))
 print('RTX_PROBE_PASS', json.dumps(data), flush=True)
 app.close()

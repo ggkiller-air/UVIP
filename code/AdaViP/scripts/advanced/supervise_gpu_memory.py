@@ -41,7 +41,7 @@ def main():
         return
     holders, handles = {}, []
     python = "/public/home/wangzihao/.venvs/uvip-ftp1/bin/python"
-    script = "/public/home/wangzihao/projects/AdaViP-main/scripts/manifeel/reserve_teacher_gpu_memory.py"
+    script = "/public/home/wangzihao/projects/UVIP/code/AdaViP/scripts/manifeel/reserve_teacher_gpu_memory.py"
     dp_output = Path("/data/wangzihao/experiments/univtac/l1_six_task_batch64_ep500_seed42_20261102_233553/train")
     while True:
         registry = json.loads(args.registry.read_text())

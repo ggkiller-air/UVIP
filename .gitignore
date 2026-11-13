@@ -7,7 +7,9 @@
 **/.pytest_cache/
 **/*.egg-info/
 **/third_party/
+**/third_party
 /checkpoints/
+/checkpoints
 **/checkpoints/
 **/eval_result/
 **/results/
@@ -35,7 +37,9 @@
 *.log
 # Runtime assets are restored from pinned source repositories or existing hosts.
 /benchmarks/UniVTAC/repo/assets/
+/benchmarks/UniVTAC/repo/assets
 /integrations/OpenViTac/assets/
+/integrations/OpenViTac/assets
 /benchmarks/Tabero/deployment/IsaacLab/
 /benchmarks/Tabero/deployment/upstream_manipulation_reference/
 /benchmarks/Tabero/deployment/logs/

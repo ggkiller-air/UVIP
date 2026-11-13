@@ -9,6 +9,8 @@
 | 架构证据与下一步验证什么 | [架构与后续工作](architecture.md) |
 | H200 如何同步，怎样保留现有环境与训练 | [可直接转发的 prompt](H200_SYNC_PROMPT.txt) |
 
+H200 当前统一入口、保留路径和验收结果见 [H200 同步记录](operations/h200_sync_20261113.md)。
+
 工程细节见[目录迁移记录](operations/workspace_migration.md)和[依赖版本](../dependencies/README.md)。
 
 需要追溯时再进入：

@@ -9,7 +9,12 @@ import time
 import numpy as np
 import torch
 
-SOURCE = Path('/root/Project_archive/teacher_smoke_20261103/ftp1-policy/UniVTAC/scripts/eval_ftp1.py')
+SOURCE = Path(os.environ.get(
+    "FTP1_EVAL_SOURCE", str(Path(__file__).resolve().parents[2] / ".runtime/eval_ftp1.py")))
+if not SOURCE.is_file():
+    raise FileNotFoundError(
+        f"Native FTP-1 evaluation adapter missing: {SOURCE}; set FTP1_EVAL_SOURCE "
+        "to the retained eval_ftp1.py used by the evaluation protocol.")
 sys.path.insert(0, str(SOURCE.parent))
 spec = importlib.util.spec_from_file_location('native_ftp1_eval', SOURCE)
 native = importlib.util.module_from_spec(spec)

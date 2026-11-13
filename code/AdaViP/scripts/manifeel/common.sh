@@ -62,7 +62,7 @@ activate_manifeel() {
     export LD_LIBRARY_PATH="${CONDA_PREFIX}/lib:${LD_LIBRARY_PATH:-}"
     export TORCH_EXTENSIONS_DIR="${TORCH_EXTENSIONS_DIR:-${MANIFEEL_ENV_PREFIX}/torch_extensions}"
     export TORCH_CUDA_ARCH_LIST="${TORCH_CUDA_ARCH_LIST:-${MANIFEEL_TORCH_CUDA_ARCH_LIST:-8.6}}"
-    export PYTHONPATH="${MANIFEEL_REPO_ROOT}:${MANIFEEL_ROOT}:${MANIFEEL_IGE_ROOT}:${MANIFEEL_DP_ROOT}:${PYTHONPATH:-}"
+    export PYTHONPATH="${MANIFEEL_REPO_ROOT}:${MANIFEEL_ROOT}:${MANIFEEL_IGE_ROOT}:${MANIFEEL_DP_ROOT}:${MANIFEEL_ISAACGYM_ROOT}/isaacgym/python:${PYTHONPATH:-}"
 
     # Some compute containers expose the NVIDIA kernel/CUDA driver but mount
     # zero-byte EGL/Vulkan manifests. Use matching, extracted user-space

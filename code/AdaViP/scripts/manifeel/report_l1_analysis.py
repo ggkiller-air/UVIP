@@ -188,7 +188,7 @@ def main():
     lines += ["", f"[逐批CSV]({out}/summary.csv) · [配对统计]({out}/paired_statistics.json) · [实时状态]({out}/status.json) · [绘图日志]({out}/report.log)。"]
     text = "\n".join(lines) + "\n"
     (out / "REPORT.md").write_text("# ManiFeel L1+UViP分析实时结果\n\n" + text)
-    root = Path("/root/Project/UVIP/reports/analysis.md")
+    root = (Path(__file__).resolve().parents[4] / "docs/archive/reports/analysis.md")
     before, tail = root.read_text().split("<!-- L1_ANALYSIS_LIVE_START -->", 1)
     _, after = tail.split("<!-- L1_ANALYSIS_LIVE_END -->", 1)
     temporary = root.with_suffix(".md.tmp")

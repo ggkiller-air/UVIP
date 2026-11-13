@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 
-root=Path('/root/Project/UVIP/benchmarks/Tabero/deployment')
+root=(Path(__file__).resolve().parents[1])
 destination=Path('/data/wangzihao/tabero_rtx/data')
 source_checks=[]
 for name in ['scene','tactile','teacher']:
@@ -72,7 +72,7 @@ assert '127.0.0.1:18018' in subprocess.check_output(['ss','-ltnp'],text=True)
 for p in Path('/proc').glob('[0-9]*/cmdline'):
     try:args=p.read_bytes().split(b'\0')
     except OSError:continue
-    assert b'/root/Project/UVIP/benchmarks/Tabero/deployment/scripts/sensor_smoke.py' not in args,p
+    assert str(root / 'scripts/sensor_smoke.py').encode() not in args,p
 
 baseline=json.loads((root/'reports/preflight.json').read_text())['processes'].splitlines()[1:]
 current=subprocess.check_output(['nvidia-smi','--query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory','--format=csv,noheader'],text=True).splitlines()

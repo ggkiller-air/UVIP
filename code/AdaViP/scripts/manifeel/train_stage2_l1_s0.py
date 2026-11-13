@@ -88,7 +88,12 @@ def main() -> None:
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--cache-workers", type=int, default=8)
+    parser.add_argument("--cache-mode", choices=("eager", "streaming"), default="eager")
+    parser.add_argument("--resume-data-transport", action="store_true")
+    parser.add_argument("--stop-after-steps", type=int, default=0)
     parser.add_argument("--check-inputs", action="store_true")
+    parser.add_argument("--ablation", choices=("Full", "B", "C", "D", "E", "F", "C_teacher_residual"), default="Full")
+    parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     check_dataloader_ipc()
     cv2.setNumThreads(0)
@@ -101,7 +106,8 @@ def main() -> None:
         raise ValueError("Expected all 65,265 windows and nine tasks")
     if dataset.store.manifest["sha256"] != LABEL_SHA256:
         raise ValueError("Labels are not the completed L1 E50 K64 labels")
-    cache = validate_complete_ram_cache(dataset.source, str(args.cache), str(args.cache_config))
+    cache = validate_complete_ram_cache(dataset.source, str(args.cache), str(args.cache_config),
+                                        require_full_ram=not args.smoke)
     utility = np.asarray(dataset.store.utility, dtype=np.float64)
     rms = np.maximum(np.sqrt(np.square(utility).mean(axis=0)), 1e-6)
     teacher, cfg = load_teacher(args.teacher, args.labels)
@@ -113,11 +119,52 @@ def main() -> None:
     policy.initialize_from_teacher(teacher)
     if tensor_fingerprint(policy.obs_encoder.state_dict()) != tensor_fingerprint(teacher.obs_encoder.state_dict()):
         raise RuntimeError("Inherited L1 encoder differs from the Teacher")
-    batch = torch.utils.data.default_collate([dataset[0], dataset[len(dataset) - 1]])
+    args.output.mkdir(parents=True, exist_ok=True)
+    ablation_audit, shuffle = None, None
+    if args.ablation != "Full":
+        from adavip.manifeel.stage2_main_ablation import (
+            FULL_INITIALIZATION_SHA256, PERMUTATION_SEED,
+            audit_pruned_initialization, save_shuffle_manifest)
+        full_state = policy.state_dict()
+        canonical = tensor_fingerprint(full_state)
+        if canonical != FULL_INITIALIZATION_SHA256:
+            raise RuntimeError(f"Cannot reproduce existing Full initialization: {canonical}")
+        saved_rng = torch.get_rng_state().clone()
+        policy.apply_ablation(args.ablation)
+        ablation_audit = audit_pruned_initialization(full_state, policy)
+        ablation_audit.update(canonical_full_sha256=canonical, initialization_seed=42,
+                              training_seed=42, teacher_weights="ema", teacher_epoch=50,
+                              teacher_global_step=55700)
+        assert torch.equal(saved_rng, torch.get_rng_state())
+        del full_state
+        cfg.policy.ablation = args.ablation
+        if args.ablation == "C_teacher_residual":
+            ablation_audit["common_c_before_teacher_unet_sha256"] = tensor_fingerprint(
+                {k: v for k, v in policy.state_dict().items() if not k.startswith("w_out.")})
+            if ablation_audit["common_c_before_teacher_unet_sha256"] != "21db0ba749cc21041909ec85f68de14bae63f7693063b72eb03929a22b4fbf03":
+                raise RuntimeError("Cannot reproduce original C initialization")
+            policy.initialize_from_teacher(teacher)
+            ablation_audit["teacher_ema_unet_sha256"] = tensor_fingerprint(teacher.model.state_dict())
+            assert ablation_audit["teacher_ema_unet_sha256"] == tensor_fingerprint(policy.model.state_dict())
+            ablation_audit["residual_initialization_sha256"] = tensor_fingerprint(policy.state_dict())
+            assert torch.equal(saved_rng, torch.get_rng_state())
+        if args.ablation == "F":
+            shuffle = save_shuffle_manifest(dataset, args.output, PERMUTATION_SEED)
+        (args.output / "initialization_audit.json").write_text(json.dumps(ablation_audit, indent=2) + "\n")
+    indices = ([int(np.flatnonzero(dataset.task_indices == task)[0]) for task in range(9)]
+               if args.smoke and args.ablation == "C_teacher_residual" else [0, len(dataset) - 1])
+    batch = torch.utils.data.default_collate([dataset[index] for index in indices])
     with torch.no_grad():
         expected = teacher.obs_encoder(teacher.normalizer.normalize(batch["obs"]))
         actual = policy.encode_stage2(batch["obs"])["z_t"]
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    if args.smoke and args.ablation == "C_teacher_residual":
+        from adavip.manifeel.teacher_residual_validation import validate_teacher_parity
+        torch.use_deterministic_algorithms(True)
+        torch.backends.cudnn.benchmark = False
+        parity = validate_teacher_parity(teacher, policy, batch, device="cuda:0")
+        (args.output / "teacher_parity.json").write_text(json.dumps(parity, indent=2) + "\n")
+        policy.cpu()
     del teacher
     root = Path(__file__).resolve().parents[2]
     source_digest = hashlib.sha256()
@@ -135,20 +182,58 @@ def main() -> None:
         encoder_lr=8e-5, utility_lr=1e-4, action_lr=1e-4, encoder_start_epoch=7,
         encoder_ramp_updates=500, warmup_updates=500, gradient_clip_norm=1.0, ema_decay=0.9999,
         checkpoint_epochs=[1, 6, 10, 20, 50, 100, 200, 300, 400, 500, 600])
+    if args.ablation != "Full":
+        contract.update(ablation=args.ablation, initialization_audit=ablation_audit,
+                        shuffle=shuffle, teacher_weights="ema", teacher_epoch=50,
+                        teacher_global_step=55700, initialization_seed=42, training_seed=42,
+                        training_windows="all original 65265; no held-out validation",
+                        skipped_a_steps=2040 if args.ablation in ("B", "E") else 0,
+                        stage_b_updates=10200, stage_c_updates=1211760,
+                        global_step_semantics="original Full protocol clock; includes skipped A slots")
+    if args.ablation == "C_teacher_residual":
+        provenance = root / "source_provenance.json"
+        if provenance.exists():
+            contract["source_provenance"] = json.loads(provenance.read_text())
     args.output.mkdir(parents=True, exist_ok=True)
+    if args.resume_data_transport:
+        if args.resume is None or args.cache_mode != "streaming":
+            raise ValueError("Transport migration requires streaming mode and an explicit resume")
+        from adavip.manifeel.streaming_cache import preserve_training_contract
+        previous = json.loads((args.output / "contract.json").read_text())
+        actual_source = contract["source_sha256"]
+        contract = preserve_training_contract(contract, previous)
+        with (args.output / "data_transport_migrations.jsonl").open("a") as stream:
+            stream.write(json.dumps({"mode": "streaming", "runtime_source_sha256": actual_source,
+                                     "original_source_sha256": contract["source_sha256"],
+                                     "resume": str(args.resume)}) + "\n")
     (args.output / "inputs_verified.json").write_text(json.dumps(contract, indent=2) + "\n")
     print(json.dumps(dict(event="l1_e50_inputs_verified", windows=len(dataset), cache_bytes=cache["nbytes"])), flush=True)
     if args.check_inputs:
         return
     if not torch.cuda.is_available() or torch.cuda.device_count() != 1 or "H200" not in torch.cuda.get_device_name(0):
         raise RuntimeError("Formal training requires exactly one allocated H200")
-    trainer = L1Trainer(policy, dataset, args.output, contract, OmegaConf.to_container(cfg, resolve=True),
-                        lambda: load_complete_ram_cache(dataset.source, str(args.cache),
-                                                        str(args.cache_config), args.cache_workers),
-                        workers=args.workers)
+    if args.smoke:
+        from scripts.manifeel.smoke_stage2_main_ablation import run_smoke
+        run_smoke(policy, dataset, args.output, contract, OmegaConf.to_container(cfg, resolve=True), args)
+        return
+    trainer_class = L1Trainer
+    if args.ablation != "Full":
+        from adavip.manifeel.stage2_main_ablation import MainAblationTrainer
+        trainer_class = MainAblationTrainer
+    cache_loader = lambda: load_complete_ram_cache(dataset.source, str(args.cache),
+                                                  str(args.cache_config), args.cache_workers)
+    if args.cache_mode == "streaming":
+        from adavip.manifeel.streaming_cache import StreamingCache
+        cache_loader = StreamingCache(dataset.source, str(args.cache), cache, args.output)
+    trainer = trainer_class(policy, dataset, args.output, contract, OmegaConf.to_container(cfg, resolve=True),
+                            cache_loader, workers=args.workers, stop_after_steps=args.stop_after_steps)
     for signum in (signal.SIGUSR1, signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: setattr(trainer, "stop_requested", True))
-    trainer.run(args.resume)
+    try:
+        trainer.run(args.resume)
+    finally:
+        if hasattr(cache_loader, "close"):
+            cache_loader.close()
 
 
 if __name__ == "__main__":

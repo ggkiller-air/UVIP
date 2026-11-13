@@ -7,7 +7,7 @@ import signal
 import subprocess
 import time
 
-ROOT = Path('/root/Project/UVIP/benchmarks/Tabero/deployment')
+ROOT = (Path(__file__).resolve().parents[1])
 running = True
 def stop(*_):
     global running

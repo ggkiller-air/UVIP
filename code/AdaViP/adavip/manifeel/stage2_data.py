@@ -52,6 +52,8 @@ def validate_complete_ram_cache(source: Stage2SourceDataset, directory: str,
     original_source = hydra.utils.instantiate(frozen_config)
     if fingerprint(cache_contract(original_source)) != manifest["contract"]:
         raise ValueError("Decoded cache does not match its original source contract")
+    if len(original_source.manifest["stores"]) != len(source.manifest["stores"]):
+        raise ValueError("Decoded cache task count differs")
     for original, labeled in zip(original_source.manifest["stores"], source.manifest["stores"]):
         for key in ("path", "arrays", "episode_ends"):
             if original[key] != labeled[key]:
@@ -66,8 +68,18 @@ def validate_complete_ram_cache(source: Stage2SourceDataset, directory: str,
     allocated = os.environ.get("SLURM_MEM_PER_NODE")
     if require_full_ram and allocated and required > int(allocated) * 1024 ** 2:
         raise MemoryError("H200 job memory is too small for complete cache plus 32 GiB headroom")
+    if sum(int(item["nbytes"]) for item in records) != int(manifest["nbytes"]):
+        raise ValueError("Decoded cache total bytes differ")
     for record in records:
+        task, key = int(record["task_index"]), record["key"]
+        if (record["filename"] != f"task{task}_{key}.npy"
+                or record.get("contract") != manifest["contract"] or record.get("dtype") != "float32"):
+            raise ValueError("Decoded cache array identity differs")
         mapped = np.load(root / record["filename"], mmap_mode="r", allow_pickle=False)
+        expected_tail = (tuple(source.shape_meta["obs"][key]["shape"])[1:] + (3,)
+                         if key in IMAGE_KEYS else tuple(source.manifest["stores"][task]["arrays"][key]["shape"][1:]))
+        if tuple(mapped.shape[1:]) != expected_tail or not mapped.flags.c_contiguous:
+            raise ValueError(f"Decoded cache geometry differs from labels: {record['filename']}")
         if (mapped.dtype != np.float32 or list(mapped.shape) != record["shape"]
                 or len(mapped) != int(source.episode_ends[int(record["task_index"])][-1])
                 or mapped.nbytes != record["nbytes"]):
@@ -115,6 +127,14 @@ class Stage2UtilityDataset(Dataset):
         self.task_specs = source.task_specs
         align_source_to_labels(source, store)
         self.task_indices = np.asarray(store.index["task_index"], dtype=np.int64)
+        self.utility_rows = np.arange(len(store.index), dtype=np.int64)
+
+    def shuffle_utility(self, seed: int, split: str = "train") -> np.ndarray:
+        """Fix whole-vector label permutations within task, without touching other RNGs."""
+        if split != "train":
+            raise ValueError("Utility shuffling is restricted to training")
+        self.utility_rows = task_utility_permutation(self.task_indices, seed)
+        return self.utility_rows.copy()
 
     def __len__(self) -> int:
         return len(self.store.index)
@@ -127,7 +147,7 @@ class Stage2UtilityDataset(Dataset):
                 raise ValueError(f"Window/label alignment failed for {key}")
         if not result["observation_valid_mask"].all() or not result["action_valid_mask"].all():
             raise ValueError("Only complete labeled windows can be trained")
-        result["utility"] = torch.from_numpy(np.asarray(self.store.utility[index], dtype=np.float32).copy())
+        result["utility"] = torch.from_numpy(np.asarray(self.store.utility[self.utility_rows[index]], dtype=np.float32).copy())
         return result
 
     def make_task_balanced_sampler(self, generator: torch.Generator) -> WeightedRandomSampler:
@@ -135,6 +155,17 @@ class Stage2UtilityDataset(Dataset):
         counts = np.bincount(self.task_indices)
         weights = 1.0 / counts[self.task_indices]
         return WeightedRandomSampler(torch.from_numpy(weights), len(self), replacement=True, generator=generator)
+
+
+def task_utility_permutation(task_indices: np.ndarray, seed: int) -> np.ndarray:
+    """Return a reproducible within-task bijection; preserve vector covariance and marginals."""
+    tasks = np.asarray(task_indices)
+    rows = np.arange(len(tasks), dtype=np.int64)
+    rng = np.random.default_rng(seed)
+    for task in np.unique(tasks):
+        selected = np.flatnonzero(tasks == task)
+        rows[selected] = rng.permutation(selected)
+    return rows
 
 
 def make_stage2_dataset(label_dir: str, dataset_root: str, task_embedding_path: str) -> Stage2UtilityDataset:

@@ -4,7 +4,7 @@ import time
 import numpy as np
 from openpi_client.websocket_client_policy import WebsocketClientPolicy
 
-root = Path('/root/Project/UVIP/benchmarks/Tabero/deployment')
+root = (Path(__file__).resolve().parents[1])
 data = dict(np.load(root/'artifacts/sensor_smoke/request_real.npz'))
 data['prompt'] = 'firmly pick up the alphabet soup and place it in the basket'
 client = WebsocketClientPolicy(host='127.0.0.1', port=18018)

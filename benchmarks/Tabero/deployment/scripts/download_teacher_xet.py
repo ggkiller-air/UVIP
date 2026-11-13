@@ -1,3 +1,4 @@
+import os
 from huggingface_hub import snapshot_download
 print('TEACHER_XET_START', flush=True)
 path = snapshot_download(
@@ -8,7 +9,8 @@ path = snapshot_download(
         'checkpoints/pi0_lora_tacfield_tabero/pi0_lora_tacfield_tabero/49999/assets/**',
         'norm_stats/**',
     ],
-    local_dir='/mnt/ssd0/tabero_rtx_runtime/models/teacher',
+    local_dir=os.environ.get('TABERO_TEACHER_DIR', os.path.join(
+        os.environ.get('TABERO_RUNTIME', '/data/wangzihao/tabero_rtx'), 'data/teacher')),
     max_workers=4,
 )
 print('TEACHER_XET_COMPLETE', path, flush=True)

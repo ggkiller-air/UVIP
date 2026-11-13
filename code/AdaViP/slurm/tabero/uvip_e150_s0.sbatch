@@ -14,7 +14,7 @@ set -euo pipefail
 : "${TBL_UVIP_SOURCE:?immutable source directory}"
 : "${TBL_UVIP_OUTPUT:?run directory}"
 cd "${TBL_UVIP_SOURCE}"
-source /public/home/wangzihao/projects/AdaViP-main/scripts/manifeel/common.sh
+source /public/home/wangzihao/projects/UVIP/code/AdaViP/scripts/manifeel/common.sh
 activate_manifeel
 export PYTHONPATH="${TBL_UVIP_SOURCE}:${PYTHONPATH}"
 export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
@@ -41,7 +41,7 @@ guard="${TBL_UVIP_OUTPUT}/gpu_memory_guard/${SLURM_JOB_ID}"
 mkdir -p "${guard}"
 ln -sfn "${TBL_UVIP_OUTPUT}/train/COMPLETE.json" "${guard}/COMPLETE.json"
 ln -sfn "${TABERO_UVIP_STOP_FILE}" "${guard}/SAFE_STOP.json"
-"${MANIFEEL_PYTHON}" -u /public/home/wangzihao/projects/AdaViP-main/scripts/manifeel/reserve_teacher_gpu_memory.py \
+"${MANIFEEL_PYTHON}" -u /public/home/wangzihao/projects/UVIP/code/AdaViP/scripts/manifeel/reserve_teacher_gpu_memory.py \
     --hold --fraction .16 --output "${guard}" > "${guard}/holder.log" 2>&1 &
 holder_pid=$!
 (

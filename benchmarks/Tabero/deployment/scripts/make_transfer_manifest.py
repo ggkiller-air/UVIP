@@ -6,7 +6,7 @@ import urllib.parse
 import urllib.request
 import time
 
-root = Path('/root/Project/UVIP/benchmarks/Tabero/deployment')
+root = (Path(__file__).resolve().parents[1])
 wheels = Path('/data/wangzihao/tabero_rtx/wheels')
 selected = {}
 for kind, resolved, installing in [

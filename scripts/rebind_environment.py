@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -36,7 +37,10 @@ def main():
 
     def replace(text):
         for old, new in mapping:
-            text = text.replace(old, new)
+            # AdaViP-main and AdaViP-c-teacher-residual are separate worktrees,
+            # not children of AdaViP. Only replace complete path components.
+            text = re.sub(re.escape(old) + r"(?=$|[/\s\"':;])",
+                          lambda match: new, text)
         return text
 
     changes = []
@@ -84,6 +88,11 @@ def main():
                 # Relative links within an intact moved repository need no repair.
                 updated = replace(target) if os.path.isabs(target) else target
                 if updated != target:
+                    if Path(updated).absolute() == path.absolute():
+                        # An asset link back to a retained tree would become a
+                        # self-reference. Keep it until that asset is moved.
+                        print(f'RETAIN external asset link: {path} -> {target}')
+                        continue
                     if not Path(updated).exists():
                         parser.error(f'Replacement target is missing: {updated}')
                     changes.append((path, 'symlink', target, updated))

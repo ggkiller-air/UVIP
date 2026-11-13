@@ -25,5 +25,5 @@ assert bool(jnp.isfinite(product).all()) and bool(jnp.isfinite(output).all())
 report = {'pid': os.getpid(), 'uuid': gpu_uuid, 'jax': jax.__version__,
           'devices': list(map(str, jax.devices())), 'wall_s': time.monotonic()-start,
           'matmul_shape': list(product.shape), 'conv_shape': list(output.shape), 'finite': True}
-Path('/root/Project/UVIP/benchmarks/Tabero/deployment/reports/jax_probe.json').write_text(json.dumps(report, indent=2))
+(Path(__file__).resolve().parents[1] / 'reports/jax_probe.json').write_text(json.dumps(report, indent=2))
 print('JAX_PROBE_PASS', json.dumps(report), flush=True)

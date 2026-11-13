@@ -9,7 +9,7 @@ import time
 
 faulthandler.enable()
 faulthandler.dump_traceback_later(180, repeat=True)
-ROOT = Path('/root/Project/UVIP/benchmarks/Tabero/deployment')
+ROOT = (Path(__file__).resolve().parents[1])
 sys.path.insert(0, str(ROOT / 'Tabero'))
 os.environ['TASK_SUITE'] = 'libero_object'
 os.environ['TASK_ID'] = '0'

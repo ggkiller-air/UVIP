@@ -1,6 +1,6 @@
 # 架构证据与后续工作
 
-本页归并截至 **2026-11-12** 的架构、轨迹与跨 benchmark 审计。下面的新训练方案是待验证规格；本次目录与文档整理没有实现或启动它。
+本页归并截至 **2026-11-12** 的架构、轨迹与跨 benchmark 审计。下面的 R0/R1/Rshuffle 方案仍是待验证规格；本次同步导入了 H200 已有的单个 Teacher 残差候选，没有启动新实验。
 
 ## 已确认的结构事实
 
@@ -37,3 +37,9 @@ Tabero 的直接证据涉及动作块切换时目标力下降、反馈状态与�
 FTP/VTLA 保留原生 Teacher 路径，优先比较同预算 action-LoRA-only 对照；不能照搬 DP 未继承 actor 的解释。颜色、视图等输入协议统一修正，不能按成绩选择 RGB/BGR。
 
 追溯依据：[架构审计](archive/reports/architecture_review_agent.md)、[轨迹审计](archive/reports/trajectory_review_agent.md)、[跨 benchmark 审计](archive/reports/cross_benchmark_review_agent.md)、[失效归因](archive/reports/failure_attribution_and_fixes.md)。
+
+## H200 已实现的候选（2026-11-13 同步）
+
+已合并 `C_teacher_residual`：继承 Teacher U-Net，`c = z + w_out(h)`，`w_out` 权重和 bias 为零，残差后不加 LayerNorm；保留 C 的 utility-query、detach 和 global clip1。另有可恢复的流式 mmap 缓存、Teacher 完整采样一致性验证、DDP 等更新训练及 portable raw/EMA 检查。
+
+原 H200 预检日志记录了初始化完整采样、全状态恢复和便携推理通过；这是既有实现的验证证据，不是本次目录同步重跑 GPU 的结果。该候选**没有**实现成对 R0、Rshuffle 或 action/utility 分组裁剪，尚不能回答上述 utility 增量问题。代码来源及保留的运行快照见[同步记录](operations/h200_sync_20261113.md)和[详细开发日志](archive/logs/AdaViP/2026-11-12-c-teacher-residual.md)。

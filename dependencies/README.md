@@ -11,3 +11,5 @@
 - 有 `patch`：在 `patch_apply_root`（如指定）或依赖目录执行 `git apply --check`，再应用补丁。先检查是否已经包含这些改动，避免重复应用。
 
 许可证和上游代码归属保留在各源目录中。Isaac Gym 授权包、CLIP/Sparsh 安装、预训练权重和任务数据仍按各项目原安装说明准备；此清单不将专有资产重新发布。保留原有环境时无需为目录整理执行依赖安装。
+
+H200 同步来源见 [h200_sources.json](h200_sources.json)。`lock.json` 仍保留评测机所需版本；H200 未安装的 cuRobo/两套 IsaacLab 不以其他版本填充。已有训练依赖与各环境保持独立，具体可用性见 [H200 同步记录](../docs/operations/h200_sync_20261113.md)。

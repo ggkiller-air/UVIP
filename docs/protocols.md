@@ -6,7 +6,7 @@
 
 保留 checkpoint、源码版本、normalizer、输入/动作协议、训练 seed、环境 seed、策略随机性及选型数据来源。有效失败不丢弃、不通过换 seed 修补。基础设施中断只恢复未完成部分，保留原尝试。不同 epoch、env 数量和协议的历史结果分别标注。
 
-本机承担评测；H200 承担大规模训练。目录整理与 Git 同步不构成启动新实验或改变现有训练设置。
+评测机承担评测；H200 集群承担大规模训练。目录整理与 Git 同步不构成启动新实验或改变现有训练设置。
 
 ## ManiFeel
 
@@ -36,3 +36,11 @@ FTP-1 / FTP-1+UVIP 保持官方源码 `89fa681`、Isaac Sim 4.5 / Lab 2.1.1、`c
 ## 运行入口与依赖
 
 从 `code/AdaViP`、`benchmarks/UniVTAC/repo` 或 `benchmarks/Tabero/deployment` 使用各自原启动脚本。环境与 third_party 保持独立；版本及补丁见[依赖清单](../dependencies/README.md)。H200 迁移步骤见[同步 prompt](H200_SYNC_PROMPT.txt)。
+
+## 已运行的 H200 Teacher 残差训练
+
+`C_teacher_residual` 在 canonical C 上继承 L1 E50 EMA Teacher 的 encoder、normalizer 和 U-Net，零初始化残差输出层。B32 保留 batch32、seed42、2040 updates/epoch、600 protocol epochs、global clip1 和既有 A/B/C 训练阶段。流式缓存只改变数据传输，保留样本顺序、normalizer 和完整恢复契约。
+
+用户已单独授权的 B64/2 GPU、B128/4 GPU、B256/4 GPU 组固定 **1,224,000 实际更新**，比较点 408,000/816,000；不按 batch 放大学习率。三组保留 reference clock 与 data epoch 两种元数据，以及所有 rank 的 RNG、采样游标、optimizer、scheduler 和 EMA。相同更新数意味着更多样本及 GPU 时，不能表述为同计算预算加速。
+
+这些运行与[架构页](architecture.md)提出的 R0/R1/Rshuffle、分组裁剪方案不同；不能将一个已运行的有 utility 残差候选写成完成了 utility 增量对照。详细协议和原 GPU smoke 收据见[H200 原始日志](archive/logs/AdaViP/2026-11-12-c-teacher-residual.md)。旧任务继续使用冻结源码；新任务从统一仓库另建、验证源码快照。
