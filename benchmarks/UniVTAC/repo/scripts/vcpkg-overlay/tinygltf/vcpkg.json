@@ -1,0 +1,6 @@
+{
+  "name": "tinygltf",
+  "version": "2.9.6",
+  "description": "A header only C++11 glTF 2.0 library, pinned to the official release commit.",
+  "dependencies": ["nlohmann-json", "stb"]
+}

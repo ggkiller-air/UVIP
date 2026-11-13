@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "repositories": [
+    {
+      "path": "code/AdaViP/third_party/manifeel",
+      "url": "https://github.com/ggkiller-air/manifeel.git",
+      "commit": "7d117b79f19e7d0cd2e7529ac8082a544f2839b9"
+    },
+    {
+      "path": "code/AdaViP/third_party/manifeel-isaacgymenvs",
+      "url": "https://github.com/ggkiller-air/manifeel-isaacgymenvs.git",
+      "commit": "d8698316ee72cf0fd760de2437c742ac95d63573"
+    },
+    {
+      "path": "code/AdaViP/third_party/diffusion_policy",
+      "url": "https://github.com/real-stanford/diffusion_policy.git",
+      "commit": "5ba07ac6661db573af695b419a7947ecb704690f"
+    },
+    {
+      "path": "benchmarks/UniVTAC/repo/third_party/curobo",
+      "url": "https://github.com/NVlabs/curobo.git",
+      "commit": "0a50de1ba72db304195d59d9d0b1ed269696047f"
+    },
+    {
+      "path": "benchmarks/UniVTAC/repo/third_party/IsaacLab",
+      "url": "https://github.com/isaac-sim/IsaacLab.git",
+      "commit": "90b79bb2d44feb8d833f260f2bf37da3487180ba"
+    },
+    {
+      "path": "benchmarks/Tabero/deployment/IsaacLab",
+      "url": "https://github.com/isaac-sim/IsaacLab.git",
+      "commit": "46dff135f44683f031edf346e544fcfd8456b2bb",
+      "patch": "dependencies/patches/benchmarks_Tabero_deployment_IsaacLab.patch"
+    },
+    {
+      "path": "benchmarks/UniVTAC/repo/third_party/TacEx",
+      "url": "https://github.com/ggkiller-air/UniVTAC.git",
+      "commit": "d6ea66f44de3df3ac9fb0c724246ac88f9edded9",
+      "source_subdirectory": "third_party/TacEx",
+      "patch": "dependencies/patches/UniVTAC_third_party_TacEx.patch",
+      "patch_apply_root": "benchmarks/UniVTAC/repo"
+    },
+    {
+      "path": "benchmarks/UniVTAC/repo/assets",
+      "url": "https://github.com/ggkiller-air/UniVTAC.git",
+      "commit": "d6ea66f44de3df3ac9fb0c724246ac88f9edded9",
+      "source_subdirectory": "assets"
+    },
+    {
+      "path": "integrations/OpenViTac/third_party/TacEx",
+      "url": "https://github.com/ggkiller-air/OpenViTac.git",
+      "commit": "274183380dc2304e849224c80e60976a887899be",
+      "source_subdirectory": "third_party/TacEx"
+    },
+    {
+      "path": "integrations/OpenViTac/assets",
+      "url": "https://github.com/ggkiller-air/OpenViTac.git",
+      "commit": "274183380dc2304e849224c80e60976a887899be",
+      "source_subdirectory": "assets"
+    }
+  ],
+  "local_only": [
+    "Licensed IsaacGym package",
+    "Pretrained CLIP/Sparsh and policy weights",
+    "Datasets and generated results",
+    "Python environments and simulator installations"
+  ]
+}

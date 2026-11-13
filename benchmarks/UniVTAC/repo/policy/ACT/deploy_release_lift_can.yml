@@ -1,0 +1,9 @@
+policy_name: ACT
+seed: 0
+ckpt_setting: 50
+instruction_type: seen
+instuction_file: null
+train_config_name: train_config_all
+ckpt_dir: data/checkpoints/lift_can/univtac
+tactile_ckpt: data/checkpoints/encoder.pth
+device: cuda:0

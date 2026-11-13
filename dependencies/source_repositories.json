@@ -1,0 +1,38 @@
+[
+  {
+    "original_path": "AdaViP",
+    "path": "code/AdaViP",
+    "url": "https://github.com/ggkiller-air/AdaViP.git",
+    "commit": "1a118dd91979514b319435e2ec1a63919373e637"
+  },
+  {
+    "original_path": "UniVTAC",
+    "path": "benchmarks/UniVTAC/repo",
+    "url": "https://github.com/ggkiller-air/UniVTAC.git",
+    "commit": "d6ea66f44de3df3ac9fb0c724246ac88f9edded9"
+  },
+  {
+    "original_path": "OpenViTac",
+    "path": "integrations/OpenViTac",
+    "url": "https://github.com/ggkiller-air/OpenViTac.git",
+    "commit": "274183380dc2304e849224c80e60976a887899be"
+  },
+  {
+    "original_path": "tabero_rtx_deploy/Tabero",
+    "path": "benchmarks/Tabero/deployment/Tabero",
+    "url": "https://github.com/ggkiller-air/Tabero.git",
+    "commit": "27d8d7e70ddf16b1e50c5db80adf74912a304a53"
+  },
+  {
+    "original_path": "tabero_rtx_deploy/Tabero-VTLA",
+    "path": "benchmarks/Tabero/deployment/Tabero-VTLA",
+    "url": "https://github.com/NathanWu7/Tabero-VTLA.git",
+    "commit": "1ed9cf44c05bc63fa3b3dbc0ca83ce9dbc8b7b2e"
+  },
+  {
+    "original_path": "tabero_rtx_deploy/IsaacLab",
+    "path": "benchmarks/Tabero/deployment/IsaacLab",
+    "url": "https://github.com/isaac-sim/IsaacLab.git",
+    "commit": "46dff135f44683f031edf346e544fcfd8456b2bb"
+  }
+]

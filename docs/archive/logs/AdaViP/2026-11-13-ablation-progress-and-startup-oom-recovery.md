@@ -1,0 +1,7 @@
+# Ablation overnight progress and bounded startup-OOM recovery
+
+- At13:14UTC,174/306 valid env100 jobs completed;34 verified checkpoints;GPU0/2 active. B/C/E E400 complete400/421/402 versusFull420. C E200414 versusFull402, B394,E398. Full/E pairedbootstrap2.00pp95%[-1.22,5.11], fixed tasks/evalbatch and one trainingseed only.
+- F E4008 tasks complete337/800 vsFull same8 tasks400/800; missingpower_plug. Every completed E400 task favorsFull, but F earlyepoch aggregates do not. No nine-taskF aggregate or semantic-utility necessity claim.
+- D_e400_peg_insertion andF_e400_power_plug_insertion exit1 duringpolicy.to(device),CUDA OOM; no evaluation.json or rollout_metrics.json. D subsequentjobs blockedby structuralpreflightgate. These are infrastructure-incomplete attempts, never zero-success episodes.
+- Started recover_startup_oom.py detached. Temporarily holds only new dispatch using SOURCE_READY.verified=false while keeping original verified receipt in source_ready_before_oom_recovery.json; running workers complete normally. Then terminates only idle ownedcoordinator, takesqueue lock, saves jobs snapshot, retains originalattempt paths, routes one sameconfiguration retry intoattempt1, unblocksD pendingand prioritizesunfinishedE400. Restores auditedSOURCE_READY and restartscoordinator. No modelsource,checkpoint,seeds,environment settings or unrelatedjobs changed. Recovery journal records draining/resumed. A second failure is not auto-rerun.
+- Updated rootablation.md/analysis.md; originalvalidresults preserved.

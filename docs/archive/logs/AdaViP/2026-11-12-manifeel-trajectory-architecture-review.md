@@ -1,0 +1,6 @@
+# Offline ManiFeel trajectory architecture review
+
+- Audited existing Full E400, Stage1 E50, retrainedB/C acrossUSB,ball,bulb,nut:1600episodes,800000frames. Reconstructed native success exactly with saved simulator config. No newGPU/train/H200/queue mutations.
+- Ball native criterion is absolute worldz difference of offset keypoints>.1m. num_keypoints1 yields localz−.5m; offset rotates with object. AllFull successframes satisfy positive difference, but lack of dynamicgear_medium pose prevents centertranslation/rotation decomposition. Initialroots do not reconstruct laterposes. Source paths/hashes saved; official scores remain unchanged.
+- USB Full12/B4/C10 have no common successful starts betweenFull andB/C. Failed best native-threshold gap medians~12mm. Nut/bulb all successes after250steps. Full-only vsStage1 nut36cases endStage1 object-to-target/tool median~462mm; do not label as causal slip withoutcontact.
+- Saved /data/wangzihao/outputs/uvip_architecture_review_20261112/trajectory/{audit.py,summary.json,episodes.csv,physical_detail.py,physical_detail.json,cumulative_native_success.png,pdf,source_audit.json}. Root trajectory_review_agent.md contains source-linked evidence and bounded architecture hypotheses.

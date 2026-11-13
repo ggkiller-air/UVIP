@@ -1,0 +1,95 @@
+diff --git a/source/isaaclab/isaaclab/envs/mdp/actions/actions_cfg.py b/source/isaaclab/isaaclab/envs/mdp/actions/actions_cfg.py
+index 9c932d2..c23b996 100644
+--- a/source/isaaclab/isaaclab/envs/mdp/actions/actions_cfg.py
++++ b/source/isaaclab/isaaclab/envs/mdp/actions/actions_cfg.py
+@@ -310,3 +310,38 @@ class OperationalSpaceControllerActionCfg(ActionTermCfg):
+     Note: Functional only when ``nullspace_control`` is set to ``"position"`` within the
+         ``OperationalSpaceControllerCfg``.
+     """
++
++
++@configclass
++class AbsBinaryJointPositionActionCfg(ActionTermCfg):
++    """Configuration for the absolute binary joint position action term.
++
++    This action term is used for robust grasping by converting continuous gripper joint position actions
++    into binary open/close commands. Unlike directly applying continuous gripper joint position actions, this class
++    applies a threshold-based decision mechanism to determine whether to
++    open or close the gripper.
++
++    The action works by:
++    1. Taking a continuous input action value
++    2. Comparing it against a configurable threshold
++    3. Mapping the result to either open or close commands based on the threshold comparison
++    4. Applying the corresponding gripper open/close commands
++
++    This approach provides more predictable and stable grasping behavior compared to directly applying
++    continuous gripper joint position actions.
++
++    See :class:`AbsBinaryJointPositionAction` for more details.
++    """
++
++    joint_names: list[str] = MISSING
++    """List of joint names or regex expressions that the action will be mapped to."""
++    open_command_expr: dict[str, float] = MISSING
++    """The joint command to move to *open* configuration."""
++    close_command_expr: dict[str, float] = MISSING
++    """The joint command to move to *close* configuration."""
++    threshold: float = 0.5
++    """The threshold for the binary action. Defaults to 0.5."""
++    positive_threshold: bool = True
++    """Whether to use positive (Open actions > Close actions) threshold. Defaults to True."""
++
++    class_type: type[ActionTerm] = binary_joint_actions.AbsBinaryJointPositionAction
+diff --git a/source/isaaclab/isaaclab/envs/mdp/actions/binary_joint_actions.py b/source/isaaclab/isaaclab/envs/mdp/actions/binary_joint_actions.py
+index f3a4fa3..87732bd 100644
+--- a/source/isaaclab/isaaclab/envs/mdp/actions/binary_joint_actions.py
++++ b/source/isaaclab/isaaclab/envs/mdp/actions/binary_joint_actions.py
+@@ -154,3 +154,47 @@ class BinaryJointVelocityAction(BinaryJointAction):
+
+     def apply_actions(self):
+         self._asset.set_joint_velocity_target(self._processed_actions, joint_ids=self._joint_ids)
++
++
++class AbsBinaryJointPositionAction(BinaryJointAction):
++    """Absolute Binary joint action that sets the binary action into joint position targets.
++
++    This class extends BinaryJointAction to accept absolute position control
++    for gripper joints. It converts continuous input actions into binary open/close commands
++    using a configurable threshold mechanism.
++
++    The key difference from the base BinaryJointAction is that this class:
++    - Receives absolute joint position actions for gripper control
++    - Implements a threshold-based decision system to determine open/close state
++
++    The action processing works by:
++    1. Taking a continuous input action value
++    2. Comparing it against the configured threshold value
++    3. Based on the threshold comparison and positive_threshold flag, determining
++       whether to open or close the gripper
++    4. Setting the target joint positions to either the open or close configuration
++
++    """
++
++    cfg: actions_cfg.AbsBinaryJointPositionActionCfg
++    """The configuration of the action term."""
++
++    def process_actions(self, actions: torch.Tensor):
++        # store the raw actions
++        self._raw_actions[:] = actions
++        # compute the binary mask
++        if self.cfg.positive_threshold:
++            # true: open 0.785, false: close 0.0
++            binary_mask = actions > self.cfg.threshold
++        else:
++            # true: close 0.0, false: open 0.785
++            binary_mask = actions < self.cfg.threshold
++        # compute the command
++        self._processed_actions = torch.where(binary_mask, self._open_command, self._close_command)
++        if self.cfg.clip is not None:
++            self._processed_actions = torch.clamp(
++                self._processed_actions, min=self._clip[:, :, 0], max=self._clip[:, :, 1]
++            )
++
++    def apply_actions(self):
++        self._asset.set_joint_position_target(self._processed_actions, joint_ids=self._joint_ids)

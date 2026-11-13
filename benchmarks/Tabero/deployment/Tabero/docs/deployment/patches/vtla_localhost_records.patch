@@ -1,0 +1,30 @@
+diff --git a/scripts/serve_policy.py b/scripts/serve_policy.py
+index 8829fa0..6f8f871 100644
+--- a/scripts/serve_policy.py
++++ b/scripts/serve_policy.py
+@@ -1,6 +1,7 @@
+ import dataclasses
+ import enum
+ import logging
++import os
+ import socket
+ import tyro
+
+@@ -98,7 +99,7 @@ def main(args: Args) -> None:
+
+     # Record the policy's behavior.
+     if args.record:
+-        policy = _policy.PolicyRecorder(policy, "policy_records")
++        policy = _policy.PolicyRecorder(policy, os.environ.get("TABERO_POLICY_RECORD_DIR", "policy_records"))
+
+     hostname = socket.gethostname()
+     local_ip = socket.gethostbyname(hostname)
+@@ -106,7 +107,7 @@ def main(args: Args) -> None:
+
+     server = websocket_policy_server.WebsocketPolicyServer(
+         policy=policy,
+-        host="0.0.0.0",
++        host="127.0.0.1",
+         port=args.port,
+         metadata=policy_metadata,
+     )

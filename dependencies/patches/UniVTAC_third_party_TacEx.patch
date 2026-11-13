@@ -1,0 +1,42 @@
+diff --git a/third_party/TacEx/source/tacex_uipc/libuipc/scripts/gen_vcpkg_json.py b/third_party/TacEx/source/tacex_uipc/libuipc/scripts/gen_vcpkg_json.py
+index cf2fd50..5902e44 100644
+--- a/third_party/TacEx/source/tacex_uipc/libuipc/scripts/gen_vcpkg_json.py
++++ b/third_party/TacEx/source/tacex_uipc/libuipc/scripts/gen_vcpkg_json.py
+@@ -75,6 +75,10 @@ base_vcpkg_json = {
+         {
+             'name': 'spdlog',
+             'version': '1.12.0',
++        },
++        {
++            'name': 'tinygltf',
++            'version': '2.9.6',
+         }
+     ]
+ }
+@@ -169,4 +173,3 @@ if __name__ == '__main__':
+     print_deps()
+     exit(1)
+     
+-    
+\ No newline at end of file
+diff --git a/third_party/TacEx/source/tacex_uipc/setup.py b/third_party/TacEx/source/tacex_uipc/setup.py
+index 62cdb74..6b51abf 100644
+--- a/third_party/TacEx/source/tacex_uipc/setup.py
++++ b/third_party/TacEx/source/tacex_uipc/setup.py
+@@ -76,9 +76,16 @@ class CMakeBuild(build_ext):
+             "-DUIPC_BUILD_PYBIND=" + self.DUIPC_BUILD_PYBIND,  # per default = 1, i.e. true
+             "-DUIPC_DEV_MODE=1",
+             "-DUIPC_BUILD_GUI=0",
++            "-DUIPC_BUILD_EXAMPLES=0",
++            "-DUIPC_BUILD_TESTS=0",
++            "-DUIPC_BUILD_BENCHMARKS=0",
++            "-DUIPC_PYTHON_EXECUTABLE_PATH=" + sys.executable,
+         ]
+         if self.DCMAKE_CUDA_ARCHITECTURES is not None:  # None means "use native cuda architecture"
+             cmake_args += ["-DCMAKE_CUDA_ARCHITECTURES=" + self.DCMAKE_CUDA_ARCHITECTURES]
++        overlay_ports = os.environ.get("VCPKG_OVERLAY_PORTS", os.path.abspath(os.path.join(EXTENSION_PATH, "../../../../scripts/vcpkg-overlay")))
++        if os.path.isdir(overlay_ports):
++            cmake_args += ["-DVCPKG_OVERLAY_PORTS=" + overlay_ports]
+ 
+         cfg = "Debug" if self.debug else "Release"
+         build_args = []  # ['--config', cfg]

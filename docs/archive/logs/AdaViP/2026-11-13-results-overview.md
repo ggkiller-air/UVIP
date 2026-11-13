@@ -1,0 +1,7 @@
+# Consolidated results snapshot
+
+- Created `/root/Project/UVIP/docs/archive/reports/All_results_summary.md` and persistent snapshot under `/data/wangzihao/outputs/results_overview_20261113/`, timestamp 2026-11-13 13:25:33 UTC. Includes eight main runs, all completed training ablations and learning curves, inference interventions, cross-benchmark failure attribution, protocol boundaries and unresolved explanations.
+- Ablation snapshot: 175/306 completed env100 jobs. D first preflight and F E400 power-plug startup OOM have no valid scores; recovery still draining the existing F E200 bulb worker. No worker or training changes made for this report.
+- Exported 369 ManiFeel task rows (306 ablation jobs including incomplete states, 54 Full task results and nine Stage1 results) to CSV/JSON. Generator checks each valid evaluation against rollout metrics and per-environment success sums; all model/epoch/task keys unique. All 43 absolute local report links resolve.
+- Preserved main result scope and original scores. Distinguished selected-checkpoint 51.33% from unified E400 46.67%; partial F from complete nine-task averages; inference intervention from retrained ablation; fixed-evaluation uncertainty from training-seed uncertainty. E is not a Stage1 continuation control.
+- Added overview links to analysis.md and ablation.md. Source snapshot, manifest and reproducible generator retained alongside exports. No new GPU evaluation, code modification or H200 action was required.
