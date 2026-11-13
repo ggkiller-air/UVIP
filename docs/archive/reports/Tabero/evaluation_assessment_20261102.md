@@ -27,4 +27,4 @@
 
 后续优先级建议：先固定可比较的传感器/仿真协议并诊断力前馈与饱和，再扩展多个初始状态和任务；GLInterop提示当前优先级较低。改参数的结果应另建实验，不覆盖当前部署验收记录。当前评估不需要H200；更换推理GPU不会自动解决控制器饱和或判据可比性。
 
-证据：[部署报告](REPORT.md)、[firm原始指标](artifacts/firm/success_rates_openpi_tactile_20261102_144546.json)、[gentle原始指标](artifacts/gentle/success_rates_openpi_tactile_20261102_144949.json)、[本地补丁](reports/tabero_local.patch)。本次仅复核已有运行与源代码，没有更改运行配置或重跑实验。
+证据：[部署报告](rtx_deployment_20261102.md)、[firm原始指标](../../../../benchmarks/Tabero/deployment/artifacts/firm/success_rates_openpi_tactile_20261102_144546.json)、[gentle原始指标](../../../../benchmarks/Tabero/deployment/artifacts/gentle/success_rates_openpi_tactile_20261102_144949.json)、[本地补丁](../../../../benchmarks/Tabero/deployment/reports/tabero_local.patch)。本次仅复核已有运行与源代码，没有更改运行配置或重跑实验。

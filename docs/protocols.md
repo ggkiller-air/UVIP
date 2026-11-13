@@ -31,11 +31,11 @@ FTP-1 / FTP-1+UVIP 保持官方源码 `89fa681`、Isaac Sim 4.5 / Lab 2.1.1、`c
 
 主实验按每任务、每条件 env50 报告，Firm/Gentle 分开统计，保留原生动作、成功及早停语义。成功率、AG/MG、失抓/掉落证据联合解读。
 
-本机早期 RTX 部署验收与论文完整实验是不同协议；两条单环境成功不能推断全 benchmark 成绩。仿真版本、传感器绑定、力/开度语义和原始 normalizer 以[部署记录](../benchmarks/Tabero/deployment/REPORT.md)及具体实验 provenance 为准。
+本机早期 RTX 部署验收与论文完整实验是不同协议；两条单环境成功不能推断全 benchmark 成绩。仿真版本、传感器绑定、力/开度语义和原始 normalizer 以[部署记录](archive/reports/Tabero/rtx_deployment_20261102.md)及具体实验 provenance 为准。
 
 ## 运行入口与依赖
 
-从 `code/AdaViP`、`benchmarks/UniVTAC/repo` 或 `benchmarks/Tabero/deployment` 使用各自原启动脚本。环境与 third_party 保持独立；版本及补丁见[依赖清单](../dependencies/README.md)。H200 迁移步骤见[同步 prompt](H200_SYNC_PROMPT.txt)。
+从 `code/AdaViP`、`benchmarks/UniVTAC/repo` 或 `benchmarks/Tabero/deployment` 使用各自原启动脚本。环境与 third_party 保持独立；版本及补丁见[依赖清单](../dependencies/README.md)。H200 迁移步骤见[同步 prompt](archive/operations/h200_sync_request_20261113.md)。
 
 ## 已运行的 H200 Teacher 残差训练
 

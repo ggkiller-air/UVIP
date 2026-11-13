@@ -1,3 +1,5 @@
+> 历史操作快照；当前实际布局以[工作区说明](../../operations/workspace.md)为准。
+
 # H200 同步与验收（2026-11-13）
 
 统一维护根目录：`/public/home/wangzihao/projects/UVIP`，远端 `https://github.com/ggkiller-air/UVIP`，分支 `main`。先读 README、评测机迁移记录和依赖锁，fetch 后确认基线为 **32f9d28c966078ef5a4cb4b50d4cd322cd72b385**。本次为保留运行路径的源码合并，不是将评测机环境复制到 H200。
@@ -14,7 +16,7 @@
 
 以 `dependencies/source_repositories.json` 的导入基线作三方合并，共检查 41 个增量文件。`full_sensor_evaluation.py` 自动合并，保留评测机额外 encoder strategy 兼容逻辑，并增加 ablation 契约加载。UniVTAC `unet.py` 的唯一文本冲突是 `.to(sample.device)` 与 `.to(device=sample.device)` 的等价设备修复；保留评测机已有实现与注释。
 
-残差分支已包含 main 的全部未提交 streaming 修改：两个交叠源码文件三方合并后与残差分支完全相同；新增 cache 测试保留 main 的完整内容并扩展三种损坏检查。没有用统一仓库覆盖旧工作树。来源清单见 [h200_sources.json](../../dependencies/h200_sources.json)。
+残差分支已包含 main 的全部未提交 streaming 修改：两个交叠源码文件三方合并后与残差分支完全相同；新增 cache 测试保留 main 的完整内容并扩展三种损坏检查。没有用统一仓库覆盖旧工作树。来源清单见 [h200_sources.json](../../../dependencies/h200_sources.json)。
 
 旧 AdaViP 仓库还有一个不在远端引用中的 `e31b637`（real-world RDP 工作流）；它不属于这次三 benchmark 增量，保存在原分支及完整本机 Git bundle 中，没有丢弃或混入 main。
 

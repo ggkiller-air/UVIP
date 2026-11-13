@@ -1,6 +1,6 @@
 # OpenViTac workflow guide
 
-[Back to the project overview](../README.md)
+[Back to the project overview](../../../integrations/OpenViTac/README.md)
 
 Detailed collection, configuration, training, and evaluation instructions. Run commands from the repository root unless a different directory is shown.
 
@@ -72,7 +72,7 @@ bash bash_scripts/collect_data.sh
 
 ## Task Suite
 
-The published benchmark comprises 11 simulation tasks across four capability groups; see the [benchmark overview](../README.md#benchmark). The eight tasks below are the existing default collection-script suite, which also includes additional manipulation scenarios. Task logic lives in `envs/`, while task assets are stored in `assets/objects/task_assets/`.
+The published benchmark comprises 11 simulation tasks across four capability groups; see the [benchmark overview](../../../integrations/OpenViTac/README.md#benchmark). The eight tasks below are the existing default collection-script suite, which also includes additional manipulation scenarios. Task logic lives in `envs/`, while task assets are stored in `assets/objects/task_assets/`.
 
 | Task module | Category | Objective |
 |---|---|---|
@@ -105,7 +105,7 @@ resume without repeating completed work.
 
 Serial collection:
 
-The batch wrapper currently sources `/opt/conda/etc/profile.d/conda.sh`. If your Conda installation is elsewhere, adapt that line or use `scripts/collect_data.py` directly from an activated environment, as shown in the [quick start](../README.md#quick-start).
+The batch wrapper currently sources `/opt/conda/etc/profile.d/conda.sh`. If your Conda installation is elsewhere, adapt that line or use `scripts/collect_data.py` directly from an activated environment, as shown in the [quick start](../../../integrations/OpenViTac/README.md#quick-start).
 
 `bash_scripts/collect_data.sh` reads its configuration from environment
 variables. Selected modality/task pairs run sequentially. Without `MODALITIES`
@@ -293,12 +293,12 @@ The local ACT workflow and remote-policy adapters have different setup requireme
 
 | Integration | Available code | Entry point |
 |---|---|---|
-| ACT | Local preprocessing, training, and rollout | [ACT deployment](../policy/ACT/README_DEPLOYMENT.md) |
-| OpenPI / vision-tactile client | Remote policy adapter with vision and tactile configurations | [Client interface](../policy/openpi/README.md) |
-| FTP-1 | Remote policy adapter and deployment notes | [FTP-1 guide](../policy/ftp-1/README.md) |
-| N0-VTLA | Remote policy adapter and deployment commands | [N0-VTLA guide](../policy/n0-vtla/README_commands.md) |
-| InternVLA-A1.5 | Remote policy adapter and deployment commands | [InternVLA guide](../policy/internvla_a1_5/README_commands.md) |
-| Ablations | ACT-based preprocessing and training variants | [Ablation deployment](../policy/Ablation/README_DEPLOYMENT.md) |
+| ACT | Local preprocessing, training, and rollout | [ACT deployment](../../../integrations/OpenViTac/policy/ACT/README_DEPLOYMENT.md) |
+| OpenPI / vision-tactile client | Remote policy adapter with vision and tactile configurations | [Client interface](../../../integrations/OpenViTac/policy/openpi/README.md) |
+| FTP-1 | Remote policy adapter and deployment notes | [FTP-1 guide](../../../integrations/OpenViTac/policy/ftp-1/README.md) |
+| N0-VTLA | Remote policy adapter and deployment commands | [N0-VTLA guide](../../../integrations/OpenViTac/policy/n0-vtla/README_commands.md) |
+| InternVLA-A1.5 | Remote policy adapter and deployment commands | [InternVLA guide](../../../integrations/OpenViTac/policy/internvla_a1_5/README_commands.md) |
+| Ablations | ACT-based preprocessing and training variants | [Ablation deployment](../../../integrations/OpenViTac/policy/Ablation/README_DEPLOYMENT.md) |
 
 Train the implemented ACT baseline:
 

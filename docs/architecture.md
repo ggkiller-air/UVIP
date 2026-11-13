@@ -42,4 +42,4 @@ FTP/VTLA 保留原生 Teacher 路径，优先比较同预算 action-LoRA-only �
 
 已合并 `C_teacher_residual`：继承 Teacher U-Net，`c = z + w_out(h)`，`w_out` 权重和 bias 为零，残差后不加 LayerNorm；保留 C 的 utility-query、detach 和 global clip1。另有可恢复的流式 mmap 缓存、Teacher 完整采样一致性验证、DDP 等更新训练及 portable raw/EMA 检查。
 
-原 H200 预检日志记录了初始化完整采样、全状态恢复和便携推理通过；这是既有实现的验证证据，不是本次目录同步重跑 GPU 的结果。该候选**没有**实现成对 R0、Rshuffle 或 action/utility 分组裁剪，尚不能回答上述 utility 增量问题。代码来源及保留的运行快照见[同步记录](operations/h200_sync_20261113.md)和[详细开发日志](archive/logs/AdaViP/2026-11-12-c-teacher-residual.md)。
+原 H200 预检日志记录了初始化完整采样、全状态恢复和便携推理通过；这是既有实现的验证证据，不是本次目录同步重跑 GPU 的结果。该候选**没有**实现成对 R0、Rshuffle 或 action/utility 分组裁剪，尚不能回答上述 utility 增量问题。代码来源及保留的运行快照见[同步记录](archive/operations/h200_source_merge_20261113.md)和[详细开发日志](archive/logs/AdaViP/2026-11-12-c-teacher-residual.md)。

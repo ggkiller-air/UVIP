@@ -24,21 +24,26 @@ class RebindEnvironmentTests(unittest.TestCase):
             original = '\n'.join(str(old / name / 'third_party') for name in
                                  ('AdaViP', 'AdaViP-main', 'AdaViP-c-teacher-residual')) + '\n'
             metadata.write_text(original)
+            launcher = env / 'bin/activate'
+            launcher.parent.mkdir()
+            launcher.write_text('export REPO="${REPO:-' + str(old / 'AdaViP') + '}"\n')
             command = [sys.executable, str(SCRIPT), '--old-project-root', str(old),
                        '--workspace', str(workspace), '--environment', str(env)]
             preview = subprocess.run(command, capture_output=True, text=True, check=True)
-            self.assertIn('1 path updates; no files changed', preview.stdout)
+            self.assertIn('2 path updates; no files changed', preview.stdout)
             self.assertEqual(metadata.read_text(), original)
             self.assertFalse((workspace / '.local').exists())
             subprocess.run(command + ['--apply'], capture_output=True, text=True, check=True)
             updated = metadata.read_text().splitlines()
             self.assertEqual(updated[0], str(workspace / 'code/AdaViP/third_party'))
             self.assertEqual(updated[1:], original.splitlines()[1:])
+            self.assertIn(str(workspace / 'code/AdaViP') + '}', launcher.read_text())
             self.assertEqual(alias.readlink(), dependency)
             self.assertTrue(alias.is_dir())
-            backups = list((workspace / '.local/path-repair').glob('*/0'))
-            self.assertEqual(len(backups), 1)
-            self.assertEqual(backups[0].read_text(), original)
+            backups = [p for p in (workspace / '.local/path-repair').glob('*/*')
+                       if p.name.isdigit()]
+            self.assertEqual(len(backups), 2)
+            self.assertIn(original, [p.read_text() for p in backups])
             repeat = subprocess.run(command + ['--apply'], capture_output=True, text=True, check=True)
             self.assertIn('0 path updates; no files changed', repeat.stdout)
 

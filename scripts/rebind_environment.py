@@ -39,7 +39,7 @@ def main():
         for old, new in mapping:
             # AdaViP-main and AdaViP-c-teacher-residual are separate worktrees,
             # not children of AdaViP. Only replace complete path components.
-            text = re.sub(re.escape(old) + r"(?=$|[/\s\"':;])",
+            text = re.sub(re.escape(old) + r"(?=$|[/\s\"':;}])",
                           lambda match: new, text)
         return text
 

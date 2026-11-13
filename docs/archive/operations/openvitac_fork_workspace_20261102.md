@@ -1,3 +1,5 @@
+> 历史分仓状态；当前布局见[工作区](../../operations/workspace.md)。
+
 # 本 fork 的工作区
 
 本仓库的 `origin` 是 `ggkiller-air/OpenViTac`，`upstream` 是
@@ -12,7 +14,7 @@
 ## ACT Pull Drawer
 
 现有独立 ACT 项目已作为 subtree 导入
-[`experiments/ACTPullDrawer`](../experiments/ACTPullDrawer/README.md)。导入版本是
+[`experiments/ACTPullDrawer`](../../../integrations/OpenViTac/experiments/ACTPullDrawer/README.md)。导入版本是
 原本地项目的 `d6967a5`，其源代码、配置、49 个官方文件的校验清单和历史工作日志
 全部保留；使用这里作为后续开发入口。
 

@@ -37,7 +37,7 @@
 Building on the benchmark, **OpenVTLA** adapts a pretrained vision-language-action model to touch through a temporally aware tactile encoder and token-level integration. Paired simulation and real-world settings also enable the study of sim-real co-training.
 
 **Experiments in this fork:** the isolated [ACT Pull Drawer baseline](experiments/ACTPullDrawer/README.md)
-is maintained on `main`. See the [workspace guide](docs/FORK_WORKSPACE.md) for repository
+is maintained on `main`. See the [workspace guide](../../docs/reference/OpenViTac/FORK_WORKSPACE.md) for repository
 roles, local paths, and simulation resource checkout.
 
 <details>
@@ -109,7 +109,7 @@ An agent-assisted pipeline reconstructs task-relevant assets and builds correspo
 | **Xense** | [`xense.yml`](task_config/xense.yml) | RGB, marker RGB, marker motion, depth, pose |
 | **Neote** | [`neote.yml`](task_config/neote.yml) / [`neote_force_field.yml`](task_config/neote_force_field.yml) | Gel-particle or dense force-field exports |
 
-The two Neote configurations select different representations from the same sensor. See the [configuration guide](docs/Usage.md#task-config-hyperparameters) for export settings and policy input requirements.
+The two Neote configurations select different representations from the same sensor. See the [configuration guide](../../docs/reference/OpenViTac/Usage.md#task-config-hyperparameters) for export settings and policy input requirements.
 
 ## OpenVTLA
 
@@ -158,7 +158,7 @@ bash scripts/install.sh
 conda activate OpenViTac
 ```
 
-Use the bundled `third_party/TacEx` source: OpenViTac depends on project-specific sensor and simulation changes. Building libuipc can take substantial time. See the [installation guide](docs/Installation.md) for the component-by-component setup.
+Use the bundled `third_party/TacEx` source: OpenViTac depends on project-specific sensor and simulation changes. Building libuipc can take substantial time. See the [installation guide](../../docs/reference/OpenViTac/Installation.md) for the component-by-component setup.
 
 ### Collect a first demonstration
 
@@ -176,10 +176,10 @@ The supplied GelSight configuration writes to `data_gelsight/insert_USB/gelsight
 
 For larger runs and policy learning, continue with:
 
-- [Serial, balanced, and parallel data collection](docs/Usage.md#data-collection)
-- [HDF5 observation schema](docs/Collection.md)
-- [ACT preprocessing and training](docs/Usage.md#training)
-- [Policy rollout and evaluation](docs/Usage.md#inference--rollout)
+- [Serial, balanced, and parallel data collection](../../docs/reference/OpenViTac/Usage.md#data-collection)
+- [HDF5 observation schema](../../docs/reference/OpenViTac/Collection.md)
+- [ACT preprocessing and training](../../docs/reference/OpenViTac/Usage.md#training)
+- [Policy rollout and evaluation](../../docs/reference/OpenViTac/Usage.md#inference--rollout)
 
 > **Data paths:** ACT preprocessing expects `data/<task>/<config>`. When preparing ACT datasets, set `save_dir: ./data` in the collection configuration or provide a link to your collected dataset, as described in the workflow guide.
 
@@ -187,12 +187,12 @@ For larger runs and policy learning, continue with:
 
 | I want to… | Start here |
 | :--- | :--- |
-| Set up the simulator and dependencies | [Installation](docs/Installation.md) |
-| Collect data, configure sensors, and train ACT | [Workflow guide](docs/Usage.md) |
-| Understand observations and saved trajectories | [Data collection and schema](docs/Collection.md) |
-| Add a task | [Task creation](docs/TaskCreation.md) |
-| Connect a new policy | [Policy deployment](docs/Deploy.md) |
-| Generate diverse trajectories with RFCL | [RL-based data collection](docs/RLDataCollection.md) |
+| Set up the simulator and dependencies | [Installation](../../docs/reference/OpenViTac/Installation.md) |
+| Collect data, configure sensors, and train ACT | [Workflow guide](../../docs/reference/OpenViTac/Usage.md) |
+| Understand observations and saved trajectories | [Data collection and schema](../../docs/reference/OpenViTac/Collection.md) |
+| Add a task | [Task creation](../../docs/reference/OpenViTac/TaskCreation.md) |
+| Connect a new policy | [Policy deployment](../../docs/reference/OpenViTac/Deploy.md) |
+| Generate diverse trajectories with RFCL | [RL-based data collection](../../docs/reference/OpenViTac/RLDataCollection.md) |
 | Use an existing policy adapter | [OpenPI](policy/openpi/README.md), [FTP-1](policy/ftp-1/README.md), [N0-VTLA](policy/n0-vtla/README_commands.md), [InternVLA-A1.5](policy/internvla_a1_5/README_commands.md) |
 
 <details>

@@ -19,4 +19,16 @@
 
 - [2026-11-04 方法绘图说明](reports/UVIP_Method_For_Figure.md)：保留当时结构说明；当前实现边界以[架构页](../architecture.md)为准。
 - [五路线训练进度旧快照](reports/UVIP_5_Routes_Progress_2026-11-03.md)：文件最后更新时间为 2026-11-09；`human` 为当时交接状态，不是最新评测结论。
-- 2026-11-06 loss 曲线、CSV 与作图脚本仍保留在 H200 `/public/home/wangzihao/projects/uvip_loss_review_20261106/` 及同级 PNG，不作为新结果发布。
+- 2026-11-06 loss 曲线、CSV 与作图脚本仍保留在 H200 `/public/home/wangzihao/projects/UVIP/.local/root-files/uvip_loss_review_20261106/` 及 `.local/root-files/` 中的 PNG，不作为新结果发布。
+
+## 归档分类
+
+| 分类 | 内容 |
+| --- | --- |
+| [实验日志](logs/README.md) | AdaViP、UniVTAC、Tabero、OpenViTac 的逐次记录 |
+| [操作记录](operations/README.md) | 历史迁移、旧同步任务与分仓状态 |
+| [Tabero 部署报告](reports/Tabero/) | RTX 功能验收与评测边界 |
+| [UniVTAC 旧结果](reports/UniVTAC/legacy_results.md) | 保留原协议的早期结果 |
+| [旧计划](plans/) | 任务拆解、资产计划与历史建议 |
+
+归档不产生新的实验结论。安装所需 requirements/constraints、许可证、上游包 README 继续随源码维护。

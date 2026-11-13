@@ -1,3 +1,7 @@
+# H200 同步原始任务（2026-11-13，已执行）
+
+历史任务文本；当前目录与恢复状态见[工作区说明](../../operations/workspace.md)。
+
 请把 H200 上的 UVIP 工作整理到统一仓库，以后从该仓库维护：
 https://github.com/ggkiller-air/UVIP （私有仓库，main 分支）
 
