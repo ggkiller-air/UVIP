@@ -48,7 +48,7 @@ def set_stage_trainability(policy: Stage2Policy, stage: str) -> None:
     policy.configure_encoders(stage)
     for module in (policy.z_projection, policy.utility_projection, policy.film_hypernets,
                    policy.query_projection, policy.cross_attention, policy.fusion_norm,
-                   policy.fusion_ff, policy.model):
+                   policy.fusion_ff, policy.model, getattr(policy, "final_fusion", None)):
         if module is not None:
             module.requires_grad_(stage != "A")
     if policy.utility_predictor is not None:

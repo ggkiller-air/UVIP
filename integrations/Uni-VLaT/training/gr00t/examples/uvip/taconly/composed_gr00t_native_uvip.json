@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "task": "composed",
+  "route": "gr00t_native",
+  "name": "composed_gr00t_native_uvip",
+  "tactile_mode": "notactile",
+  "protocol_note": "Matched new baselines initialized from GR00T-N1.7-3B. Taconly adds the native MLP tactile input encoder with one current tactile frame; no temporal encoder, no future tactile/state/vision auxiliary prediction. UVIP retains this baseline and adds its utility/FiLM/LoRA modules.",
+  "training": {
+    "num_gpus": 4,
+    "global_batch_size": 64,
+    "max_steps": 50000,
+    "learning_rate": 0.0001,
+    "warmup_ratio": 0.05,
+    "weight_decay": 1e-05,
+    "save_steps": 10000,
+    "save_total_limit": 1000000,
+    "eval_strategy": "steps",
+    "eval_steps": 10000,
+    "eval_batches": 8,
+    "eval_batch_size": 2,
+    "dataloader_num_workers": 4,
+    "state_dropout_prob": 0.0,
+    "gradient_accumulation_steps": 1
+  },
+  "uvip": {
+    "lora_rank": 16,
+    "utility_weight": 0.05,
+    "context_dim": 256,
+    "draws": 8,
+    "seed": 42,
+    "label_batch_size": 1,
+    "label_shard_size": 32,
+    "rms_floor": 1e-06,
+    "tactile_group": "native_joint_slot_block",
+    "freeze_inherited": true,
+    "action_adapter": "native_attention_qkv_lora",
+    "teacher_selection": "final_checkpoint_no_score_selection"
+  },
+  "observation_preprocessing": "deterministic_eval_transform_for_teacher_labels_and_student",
+  "baseline_suite": "native_taconly_v1"
+}

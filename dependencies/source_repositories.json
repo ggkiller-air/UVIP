@@ -34,5 +34,12 @@
     "path": "benchmarks/Tabero/deployment/IsaacLab",
     "url": "https://github.com/isaac-sim/IsaacLab.git",
     "commit": "46dff135f44683f031edf346e544fcfd8456b2bb"
+  },
+  {
+    "original_path": "Uni-VLaT",
+    "path": "integrations/Uni-VLaT",
+    "url": "https://github.com/shutongliu-dev/Uni-VLaT.git",
+    "commit": "a73246022ad4d7b87dcdbc38345e94dd262305c6",
+    "local_changes": "Includes H200 GR00T native/taconly Teacher, archived Teacher scoring and UVIP Student changes imported on 2026-11-14."
   }
 ]

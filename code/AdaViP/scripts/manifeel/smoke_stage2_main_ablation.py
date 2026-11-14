@@ -131,7 +131,8 @@ def run_smoke(policy, dataset, output, contract, cfg, args):
         before_roles = {name: tensor_fingerprint(module.state_dict()) for name, module in
                         (("unet", policy.model), ("utility", policy.utility_predictor),
                          ("attention", policy.cross_attention), ("query", policy.query_projection),
-                         ("w_out", getattr(policy, "w_out", None))) if module is not None}
+                         ("w_out", getattr(policy, "w_out", None)),
+                         ("final_fusion", getattr(policy, "final_fusion", None))) if module is not None}
         before_frozen = tensor_fingerprint({name: p for name, p in policy.named_parameters() if not p.requires_grad})
         torch.cuda.synchronize()
         started, data_seconds = time.perf_counter(), 0.0
@@ -159,7 +160,10 @@ def run_smoke(policy, dataset, output, contract, cfg, args):
         changed_roles = {name: before_roles[name] != tensor_fingerprint(module.state_dict())
                          for name, module in (("unet", policy.model), ("utility", policy.utility_predictor),
                          ("attention", policy.cross_attention), ("query", policy.query_projection),
-                         ("w_out", getattr(policy, "w_out", None))) if module is not None}
+                         ("w_out", getattr(policy, "w_out", None)),
+                         ("final_fusion", getattr(policy, "final_fusion", None))) if module is not None}
+        if policy.ablation == "E_MLP":
+            assert all(changed_roles.values()), changed_roles
         if exact:
             assert changed_roles["utility"]
             assert all(changed == (stage != "A") for name, changed in changed_roles.items() if name != "utility")
@@ -256,14 +260,15 @@ def run_smoke(policy, dataset, output, contract, cfg, args):
         report["portable_raw_inference"] = True
         report["raw_inference_scheduler"] = "fresh config on both sides; add_noise device mutation excluded"
     encoded = policy.encode_stage2(observations)
-    if policy.ablation in ("C", "E", "C_teacher_residual"):
+    if policy.ablation in ("C", "E", "C_teacher_residual", "E_MLP"):
         assert torch.equal(encoded["tokens"], encoded["modulated"])
-    if policy.ablation in ("B", "D", "E"):
+    if policy.ablation in ("B", "D", "E", "E_MLP"):
         assert torch.equal(encoded["query"], encoded["z_t"])
-    if exact:
+    if exact or policy.ablation == "E_MLP":
         import hashlib
         report["source_sha256"] = contract["source_sha256"]
         report["source_manifest_sha256"] = hashlib.sha256(Path("source.sha256").read_bytes()).hexdigest()
+    if exact:
         report["teacher_parity"] = json.loads((output / "teacher_parity.json").read_text())
         report["deterministic_resume_bitwise"] = True
     report.update(exact_checkpoint_state_and_rng_restore=True, native_next_step_fp32_close=True,

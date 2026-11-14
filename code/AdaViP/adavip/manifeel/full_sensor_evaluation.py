@@ -59,10 +59,11 @@ def load_evaluation_policy(
             "adavip.manifeel.stage2_mlp_policy.Stage2MlpPolicy" if variant == "stage2_mlp_fusion"
             else "adavip.manifeel.stage2_policy.Stage2Policy")
         if payload["contract"].get("encoder_variant") == "l1":
-            if variant != "stage2_transformer":
-                raise ValueError("L1 Student requires the S0 Transformer head")
-            cfg.policy._target_ = "adavip.manifeel.stage2_l1_policy.Stage2L1Policy"
             ablation = payload["contract"].get("ablation", "Full")
+            expected_variant = "stage2_mlp_fusion" if ablation == "E_MLP" else "stage2_transformer"
+            if variant != expected_variant:
+                raise ValueError("L1 Student ablation disagrees with fusion architecture")
+            cfg.policy._target_ = "adavip.manifeel.stage2_l1_policy.Stage2L1Policy"
             if cfg.policy.get("ablation", ablation) != ablation:
                 raise ValueError("Checkpoint ablation disagrees with architecture")
             cfg.policy.ablation = ablation

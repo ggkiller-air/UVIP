@@ -107,15 +107,17 @@ def trainer(output, variant, stop=0):
     cfg = original.cfg
     cfg["policy"]["ablation"] = variant
     contract = {**original.contract, "ablation": variant}
+    if variant == "E_MLP":
+        contract["variant"] = "stage2_mlp_fusion"
     return MainAblationTrainer(model, original.dataset, output, contract, cfg, lambda: 1,
                                device="cpu", batch_size=4, epochs=7, workers=0, stop_after_steps=stop)
 
 
-@pytest.mark.parametrize("variant", list("BCDEF"))
+@pytest.mark.parametrize("variant", [*"BCDEF", "E_MLP"])
 def test_exact_resume_clock_and_portable_inference(tmp_path, variant):
     reference = make_trainer(tmp_path / "reference")
     full = trainer(tmp_path / "full", variant)
-    skipped = 2 if variant in "BE" else 0
+    skipped = 2 if variant in ("B", "E", "E_MLP") else 0
     assert full.global_step == skipped
     assert full.epoch == (2 if skipped else 1)
     for group, base, fn in zip(full.optimizer.param_groups, reference.scheduler.base_lrs,

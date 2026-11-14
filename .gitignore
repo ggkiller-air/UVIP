@@ -50,5 +50,3 @@
 /benchmarks/Tabero/deployment/Tabero-VTLA/.venv/
 # Existing machine-local OpenViTac deployment bundle (outside the three benchmarks).
 /integrations/OpenViTac/policy/ACTPullDrawer/
-# Retained independent repository; preserve its local history and uncommitted work.
-/integrations/Uni-VLaT/

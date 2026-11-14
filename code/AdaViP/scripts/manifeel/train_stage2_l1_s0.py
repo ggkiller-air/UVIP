@@ -42,7 +42,8 @@ def load_teacher(path: Path, labels: Path):
     if file_sha256(path) != TEACHER_SHA256:
         raise ValueError("Teacher checkpoint SHA256 differs from the published L1 E50")
     teacher, cfg, metadata = load_evaluation_policy(path, weights="ema")
-    expected = dict(epoch=50, global_step=55700, batch_in_epoch=0, weights="ema")
+    expected = dict(epoch=50, global_step=55700, batch_in_epoch=0, weights="ema",
+                    variant="language_conditioning_l1", language_variant="l1")
     if metadata != expected or teacher.obs_encoder.variant != "l1":
         raise ValueError(f"Wrong Teacher: {metadata}")
     if cfg.policy.full_input_probability != 1.0:
@@ -92,7 +93,7 @@ def main() -> None:
     parser.add_argument("--resume-data-transport", action="store_true")
     parser.add_argument("--stop-after-steps", type=int, default=0)
     parser.add_argument("--check-inputs", action="store_true")
-    parser.add_argument("--ablation", choices=("Full", "B", "C", "D", "E", "F", "C_teacher_residual"), default="Full")
+    parser.add_argument("--ablation", choices=("Full", "B", "C", "D", "E", "F", "C_teacher_residual", "E_MLP"), default="Full")
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     check_dataloader_ipc()
@@ -173,7 +174,7 @@ def main() -> None:
             source_digest.update(str(path.relative_to(root)).encode())
             source_digest.update(path.read_bytes())
     contract = dict(
-        variant="stage2_transformer", encoder_variant="l1", encoder_strategy="s0",
+        variant=("stage2_mlp_fusion" if args.ablation == "E_MLP" else "stage2_transformer"), encoder_variant="l1", encoder_strategy="s0",
         teacher=str(args.teacher.resolve()), teacher_sha256=TEACHER_SHA256,
         labels_sha256=LABEL_SHA256, cache_contract=cache["contract"], cache_bytes=cache["nbytes"],
         task_embedding_sha256=dataset.source.manifest["task_embedding_sha256"],
@@ -187,9 +188,14 @@ def main() -> None:
                         shuffle=shuffle, teacher_weights="ema", teacher_epoch=50,
                         teacher_global_step=55700, initialization_seed=42, training_seed=42,
                         training_windows="all original 65265; no held-out validation",
-                        skipped_a_steps=2040 if args.ablation in ("B", "E") else 0,
+                        skipped_a_steps=2040 if args.ablation in ("B", "E", "E_MLP") else 0,
                         stage_b_updates=10200, stage_c_updates=1211760,
                         global_step_semantics="original Full protocol clock; includes skipped A slots")
+    if args.ablation == "E_MLP":
+        contract["fusion"] = dict(inputs="context_z + ordered V1,V2,V3,T1,T2,P,L tokens",
+                                  dimensions=[2048, 228, 256], activation="SiLU",
+                                  output_layer_norm=True, comparison="E",
+                                  utility=False, film=False, query_modulation=False)
     if args.ablation == "C_teacher_residual":
         provenance = root / "source_provenance.json"
         if provenance.exists():

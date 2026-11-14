@@ -62,6 +62,8 @@ def parameter_report(policy: Stage2Policy, gradients: bool = False) -> dict:
                      "cross_attention", "fusion_norm", "fusion_ff")})
     if hasattr(policy, "w_out"):
         modules["w_out"] = policy.w_out
+    if hasattr(policy, "final_fusion"):
+        modules["final_fusion"] = policy.final_fusion
     result = {}
     for name, module in modules.items():
         parameters = list(module.parameters()) if module is not None else []
@@ -119,7 +121,7 @@ def validate_gradient_routes(policy: Stage2Policy, batch: dict) -> dict:
                 raise RuntimeError("Action gradient reached Utility head")
             if any(p.grad is not None for p in policy.parameters() if not p.requires_grad):
                 raise RuntimeError("Frozen parameter received a gradient")
-            for name in ("model", "cross_attention", "language_token_projection", "film_hypernets", "query_projection"):
+            for name in ("model", "cross_attention", "language_token_projection", "film_hypernets", "query_projection", "final_fusion"):
                 module = getattr(policy, name, None)
                 if module is not None and not any(p.grad is not None and bool(p.grad.count_nonzero())
                                                   for p in module.parameters()):

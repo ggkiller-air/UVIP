@@ -18,9 +18,13 @@ PERMUTATION_SEED = 20261109
 
 
 def audit_pruned_initialization(full_state: dict, policy) -> dict:
-    """Compare every surviving tensor, allowing only B's documented input-column slice."""
+    """Audit shared weights; explicitly identify newly initialized fusion tensors."""
     counts = {}
+    new_elements = 0
     for name, value in policy.state_dict().items():
+        if name.startswith("final_fusion.") and policy.ablation == "E_MLP":
+            new_elements += value.numel()
+            continue
         if name.startswith("w_out.") and policy.ablation == "C_teacher_residual":
             assert not bool(value.count_nonzero())
             continue
@@ -30,9 +34,12 @@ def audit_pruned_initialization(full_state: dict, policy) -> dict:
         torch.testing.assert_close(value, expected, rtol=0, atol=0)
         role = name.split(".")[0]
         counts[role] = counts.get(role, 0) + value.numel()
-    return {"ablation": policy.ablation, "surviving_tensors_exact": True,
-            "surviving_elements_by_role": counts,
-            "ablation_initialization_sha256": tensor_fingerprint(policy.state_dict())}
+    report = {"ablation": policy.ablation, "surviving_tensors_exact": True,
+              "surviving_elements_by_role": counts,
+              "ablation_initialization_sha256": tensor_fingerprint(policy.state_dict())}
+    if policy.ablation == "E_MLP":
+        report["new_fusion_elements"] = new_elements
+    return report
 
 
 def save_shuffle_manifest(dataset, output: Path, seed: int) -> dict:

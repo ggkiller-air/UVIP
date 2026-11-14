@@ -135,6 +135,12 @@ class SingleTaskTeacherWorkspace(BaseWorkspace):
             self.request_stop("scheduler_stop_file")
         return bool(self.stop_reason)
 
+    def _log_first_gradients(self) -> None:
+        encoder = self.model.obs_encoder
+        self.log("first_gradient_check", state_tokenizer_grad_norm=float(
+            encoder.state_projection[0].weight.grad.norm()), image_grad_norms={key: float(
+                next(encoder.image_encoders[key].parameters()).grad.norm()) for key in encoder.image_keys})
+
     def run(self, dataset: Any | None = None, stop_after_steps: int = 0) -> None:
         """Train with batch8, shuffled official windows, AdamW/cosine and EMA."""
         cfg = self.cfg
@@ -210,10 +216,7 @@ class SingleTaskTeacherWorkspace(BaseWorkspace):
                 if not all(torch.isfinite(param.grad).all() for param in self.model.parameters() if param.grad is not None):
                     raise FloatingPointError("Nonfinite teacher gradient")
                 if self.global_step == 0:
-                    encoder = self.model.obs_encoder
-                    self.log("first_gradient_check", state_tokenizer_grad_norm=float(
-                        encoder.state_projection[0].weight.grad.norm()), image_grad_norms={key: float(
-                            next(encoder.image_encoders[key].parameters()).grad.norm()) for key in encoder.image_keys})
+                    self._log_first_gradients()
                 self.optimizer.step()
                 self.scheduler.step()
                 ema.step(self.model)
@@ -246,7 +249,10 @@ class SingleTaskTeacherWorkspace(BaseWorkspace):
                     if self.stop_reason:
                         (output / "SAFE_STOP.json").write_text(json.dumps({"reason": self.stop_reason}) + "\n")
                     return
-                if self.global_step == 1 or self.global_step % cfg.runtime.checkpoint_every_steps == 0:
+                checkpoint_steps = int(cfg.runtime.checkpoint_every_steps)
+                first_checkpoint = OmegaConf.select(cfg, "runtime.checkpoint_first_step", default=True)
+                if (first_checkpoint and self.global_step == 1) or (
+                        checkpoint_steps > 0 and self.global_step % checkpoint_steps == 0):
                     path = self.save()
                     self.log("checkpoint", path=str(path), bytes=path.stat().st_size)
                 requested = time.perf_counter()
@@ -254,7 +260,8 @@ class SingleTaskTeacherWorkspace(BaseWorkspace):
             self.batch_in_epoch = 0
             state = self.epoch_state
             full_loss = None
-            if self.epoch % cfg.runtime.validate_every == 0 or self.epoch == cfg.training.num_epochs:
+            if cfg.runtime.validate_every > 0 and (
+                    self.epoch % cfg.runtime.validate_every == 0 or self.epoch == cfg.training.num_epochs):
                 try:
                     validation_losses = self.validate(validation, device)
                 except InterruptedError:

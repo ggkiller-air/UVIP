@@ -24,20 +24,29 @@ class Stage2L1Policy(Stage2Policy):
 
     def apply_ablation(self, ablation: str) -> None:
         """Prune a canonical Full initialization without consuming random numbers."""
-        if ablation not in ("Full", "B", "C", "D", "E", "F", "C_teacher_residual"):
+        if ablation not in ("Full", "B", "C", "D", "E", "F", "C_teacher_residual", "E_MLP"):
             raise ValueError(f"Unknown main ablation: {ablation}")
         if self.ablation != "Full":
             raise ValueError("Ablations must be derived from the canonical Full initialization")
         self.ablation = ablation
-        if ablation in ("B", "E"):
+        if ablation in ("B", "E", "E_MLP"):
             self.utility_predictor = None
-        if ablation in ("B", "D", "E"):
+        if ablation in ("B", "D", "E", "E_MLP"):
             self.query_projection = None
-        if ablation in ("C", "E", "C_teacher_residual"):
+        if ablation in ("C", "E", "C_teacher_residual", "E_MLP"):
             self.film_hypernets = None
             self.z_projection = None
-        if ablation in ("B", "C", "E", "C_teacher_residual"):
+        if ablation in ("B", "C", "E", "C_teacher_residual", "E_MLP"):
             self.utility_projection = None
+        if ablation == "E_MLP":
+            # Keep E's context z and all seven ordered tokens. Width 228 matches
+            # the removed attention + FFN parameter budget (within 0.06%).
+            # Retain the common output LayerNorm and the canonical training RNG.
+            self.cross_attention = None
+            self.fusion_ff = None
+            with torch.random.fork_rng(devices=[]):
+                self.final_fusion = nn.Sequential(
+                    nn.Linear(8 * 256, 228), nn.SiLU(), nn.Linear(228, 256))
         if ablation == "B":
             # Full uses [z64, u64]. Keep exactly its z columns and bias;
             # remove utility columns instead of retaining permanently dead weights.
@@ -90,9 +99,13 @@ class Stage2L1Policy(Stage2Policy):
         query = context_state
         if self.query_projection is not None:
             query = query + self.query_projection(action_utility)
-        attended, _ = self.cross_attention(query[:, None], modulated, modulated, need_weights=False)
-        fused = self.fusion_norm(attended[:, 0])
-        conditioning = self.fusion_norm(fused + self.fusion_ff(fused))
+        if self.ablation == "E_MLP":
+            conditioning = self.fusion_norm(self.final_fusion(
+                torch.cat((context_state, tokens.flatten(1)), dim=-1)))
+        else:
+            attended, _ = self.cross_attention(query[:, None], modulated, modulated, need_weights=False)
+            fused = self.fusion_norm(attended[:, 0])
+            conditioning = self.fusion_norm(fused + self.fusion_ff(fused))
         residual = None
         if self.ablation == "C_teacher_residual":
             residual = self.w_out(conditioning)

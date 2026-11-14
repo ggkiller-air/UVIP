@@ -13,6 +13,7 @@ def main():
         'benchmarks/Tabero/deployment/Tabero',
         'benchmarks/Tabero/deployment/Tabero-VTLA',
         'integrations/OpenViTac/README.md',
+        'integrations/Uni-VLaT/training/gr00t/gr00t/uvip/launch.py',
         'docs/results.md',
     ]
     missing = [name for name in required if not (root / name).exists()]
