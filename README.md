@@ -18,13 +18,12 @@ UVIP/
 ├── benchmarks/UniVTAC/repo/       # UniVTAC 源码
 ├── benchmarks/Tabero/deployment/  # Tabero、VTLA 与部署脚本
 ├── integrations/OpenViTac/        # 相关集成
-├── integrations/Uni-VLaT/         # GR00T native/taconly 与 UVIP 集成
 ├── docs/                         # 主文档、技术参考、历史归档
 ├── dependencies/                 # 上游版本、补丁与来源
 └── scripts/                      # 检查、环境入口与路径修复
 ```
 
-H200 的 `/public/home/wangzihao/projects` 下仅保留此目录。旧工作树与 Git 历史已收进本机 `.local/`；Uni-VLaT 源码和本地修改现由 `integrations/Uni-VLaT/` 随根仓库统一维护，原独立 Git 历史保留在本机归档中。
+H200 的 `/public/home/wangzihao/projects` 下仅保留此目录。旧工作树与 Git 历史已收进本机 `.local/`；Uni-VLaT 独立工作树位于 `integrations/Uni-VLaT/`，保留本地修改与独立 Git，不随根仓库上传。
 
 日常在此仓库修改、提交和推送；训练从相应源码目录生成不可变快照。包名 `adavip` 不变，以兼容原配置和 checkpoint。
 

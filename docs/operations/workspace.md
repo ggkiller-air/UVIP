@@ -10,7 +10,7 @@ H200 当前根目录：`/public/home/wangzihao/projects/UVIP`。`projects` 下�
 | UniVTAC | `benchmarks/UniVTAC/repo/` |
 | Tabero / Tabero-VTLA | `benchmarks/Tabero/deployment/` |
 | OpenViTac | `integrations/OpenViTac/` |
-| Uni-VLaT / GR00T 集成 | `integrations/Uni-VLaT/`，源码与本地修改随根仓库统一提交；原独立 Git 历史归档至 `.local/legacy-worktrees/Uni-VLaT.git/` |
+| 本机独立 Uni-VLaT 仓库 | `integrations/Uni-VLaT/`，保留其独立 Git 与未提交工作，不纳入根仓库上传 |
 | 日常文档 | [文档首页](../README.md) |
 | 原工作树与历史 | `.local/legacy-worktrees/`，只供恢复和追溯 |
 | 原根目录文稿、loss CSV/PNG | `.local/root-files/`；已归档的文稿见 [历史报告](../archive/README.md) |
@@ -63,7 +63,5 @@ bash scripts/h200_python.sh tabero-vtla -m adavip.advanced.tabero_run --help
 ## 维护规则
 
 从根仓库提交源码和主文档。结果更新 `docs/results.md`，协议更新 `docs/protocols.md`，架构更新 `docs/architecture.md`；细节按 [归档分类](../archive/README.md)存放。源码目录只保留项目 README、工作规则、许可证及安装所需 requirements/constraints，不把历史报告当作并列入口。
-
-2026-11-14 起，Uni-VLaT 也纳入统一仓库：保留采集、各训练后端和许可证，以及本机 GR00T native/taconly Teacher、归档 Teacher 标签生成和 UVIP Student 实现。当前训练配置说明见 `integrations/Uni-VLaT/docs/UVIP.txt`。原源码来源记录于 `dependencies/source_repositories.json`；独立 Git 元数据仅归档在本机，不作为子模块提交，也不向原上游推送。已有训练 snapshot 和产物路径不变。
 
 评测机原实体迁移与 H200 初次合并属于历史操作快照，见[操作归档](../archive/operations/README.md)。本页说明当前 H200 布局；旧记录中的旧绝对路径只作当时证据。
