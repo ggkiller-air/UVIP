@@ -62,9 +62,9 @@ class L1DropoutWorkspace(LanguageConditioningWorkspace):
 
     def _validate_input_protocol(self) -> None:
         if (self.cfg.variant != "l1" or not isinstance(self.model.obs_encoder, L1DropoutObsEncoder)
-                or float(self.cfg.policy.full_input_probability) != 0.9
+                or float(self.cfg.policy.full_input_probability) not in (0.9, 0.95)
                 or list(self.cfg.policy.mask_weights) != [1] * 9):
-            raise ValueError("L1 dropout requires 90% full and 10% uniformly across nine removals")
+            raise ValueError("L1 dropout requires 90% or 95% full and uniform sampling across nine removals")
 
     def _source_fingerprint(self) -> str:
         digest = hashlib.sha256(source_fingerprint().encode())

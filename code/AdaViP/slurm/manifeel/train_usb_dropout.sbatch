@@ -52,7 +52,9 @@ if [[ "$USB_MODE" == smoke ]]; then
     arguments+=(--smoke)
 else
     : "${USB_RATE:?}" "${USB_GATE:?}" "${USB_ARCHIVE:?}"
-    arguments+=(--dropout "$USB_RATE" --smoke-gate "$USB_GATE" --archive "$USB_ARCHIVE")
+    arguments+=(--dropout "$USB_RATE" --smoke-gate "$USB_GATE" --archive "$USB_ARCHIVE"
+        --checkpoint-every-epochs "${USB_CHECKPOINT_EVERY_EPOCHS:-100}"
+        --stop-after-epochs "${USB_STOP_AFTER_EPOCHS:-0}")
 fi
 srun --ntasks=1 --cpus-per-task="$SLURM_CPUS_PER_TASK" --cpu-bind=cores --unbuffered \
     bash scripts/manifeel/run_language_step.sh "$MANIFEEL_PYTHON" -u \

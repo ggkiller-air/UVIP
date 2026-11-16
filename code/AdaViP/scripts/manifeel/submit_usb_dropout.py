@@ -1,4 +1,4 @@
-"""Submit two overload preflights and eight dependent formal USB experiments."""
+"""Submit two overload preflights and selected dependent formal USB experiments."""
 
 import argparse
 import json
@@ -16,7 +16,14 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--rates", nargs="+", type=float, choices=RATES, default=RATES)
+    parser.add_argument("--checkpoint-every-epochs", type=int, default=100)
+    parser.add_argument("--stop-after-epochs", type=int, default=0)
     args = parser.parse_args()
+    if args.checkpoint_every_epochs < 1 or not 0 <= args.stop_after_epochs <= 1000:
+        parser.error("Require positive checkpoint interval and stop_after_epochs in [0, 1000]")
+    if len(set(args.rates)) != len(args.rates):
+        parser.error("Duplicate dropout rates would submit duplicate runs")
     args.output.mkdir(parents=True, exist_ok=True)
     registry = args.output / "submissions.json"
     if registry.exists():
@@ -29,12 +36,18 @@ def main():
         values = {"SOURCE": str(args.source.resolve()), "OUTPUT": str(output.resolve()),
                   "LAYOUT": layout, "MODE": mode}
         name = f"usb_{layout}_smoke" if mode == "smoke" else f"usb_{layout}_d{round(rate * 100):02d}_b8_e1000"
+        if mode == "train" and args.stop_after_epochs:
+            name += f"_stop{args.stop_after_epochs}_ck{args.checkpoint_every_epochs}"
         if rate is not None:
             archive = args.archive / output.name
-            cfg = make_config(layout, rate, output, archive)
+            cfg = make_config(layout, rate, output, archive,
+                              checkpoint_every_epochs=args.checkpoint_every_epochs,
+                              stop_after_epochs=args.stop_after_epochs)
             OmegaConf.save(cfg, output / "config.yaml")
             values.update(RATE=str(rate), GATE=str((args.output / "smoke" / layout).resolve()),
-                          ARCHIVE=str(archive.resolve()))
+                          ARCHIVE=str(archive.resolve()),
+                          CHECKPOINT_EVERY_EPOCHS=str(args.checkpoint_every_epochs),
+                          STOP_AFTER_EPOCHS=str(args.stop_after_epochs))
         account, qos = ("overload", "overload") if mode == "smoke" else ("yangyc", "user_wangzihao")
         command = ["sbatch", "--parsable", "--partition=gpu,gpux", "--requeue",
                    f"--account={account}", f"--qos={qos}",
@@ -62,8 +75,10 @@ def main():
 
     for layout in LAYOUTS:
         gate_id = submit(layout, "smoke", args.output / "smoke" / layout)
-        for rate in RATES:
+        for rate in args.rates:
             name = f"usb_{layout}_drop{round(rate * 100):02d}_batch8_ep1000_seed42"
+            if args.stop_after_epochs or args.checkpoint_every_epochs != 100:
+                name += f"_stop{args.stop_after_epochs or 1000}_ckpt{args.checkpoint_every_epochs}"
             submit(layout, "train", args.output / name, rate, gate_id)
 
 

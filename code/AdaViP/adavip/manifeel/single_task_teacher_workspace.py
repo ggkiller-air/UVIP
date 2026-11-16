@@ -144,6 +144,10 @@ class SingleTaskTeacherWorkspace(BaseWorkspace):
     def run(self, dataset: Any | None = None, stop_after_steps: int = 0) -> None:
         """Train with batch8, shuffled official windows, AdamW/cosine and EMA."""
         cfg = self.cfg
+        stop_after_epochs = int(OmegaConf.select(cfg, "runtime.stop_after_epochs", default=0))
+        if stop_after_epochs < 0 or stop_after_epochs > cfg.training.num_epochs:
+            raise ValueError("stop_after_epochs must be between zero and num_epochs")
+        end_epoch = stop_after_epochs or cfg.training.num_epochs
         output = Path(self.output_dir)
         output.mkdir(parents=True, exist_ok=True)
         device = torch.device(cfg.training.device)
@@ -196,7 +200,7 @@ class SingleTaskTeacherWorkspace(BaseWorkspace):
                  dropout_probabilities=self.model.condition_probabilities.cpu().tolist(),
                  resumed_batch=self.batch_in_epoch, precision="fp32", gradient_clipping=False)
         starting_step = self.global_step
-        while self.epoch < cfg.training.num_epochs:
+        while self.epoch < end_epoch:
             if not self.epoch_state:
                 self.epoch_state = {"loss_sum": 0., "samples": 0, "seconds": 0.,
                                     "condition_counts": [0] * len(self.model.condition_names)}
@@ -279,8 +283,9 @@ class SingleTaskTeacherWorkspace(BaseWorkspace):
             if full_loss is not None and full_loss < self.best_full_loss:
                 self.best_full_loss = full_loss
                 self.save("best")
-            if self.epoch % cfg.runtime.checkpoint_every_epochs == 0 or self.epoch == cfg.training.num_epochs:
+            if self.epoch % cfg.runtime.checkpoint_every_epochs == 0 or self.epoch == end_epoch:
                 self.save(f"epoch{self.epoch}")
                 self.save()
-        (output / "COMPLETE.json").write_text(json.dumps({"epoch": self.epoch, "global_step": self.global_step}) + "\n")
+        (output / "COMPLETE.json").write_text(json.dumps({"epoch": self.epoch, "global_step": self.global_step,
+            "schedule_epochs": cfg.training.num_epochs, "stop_after_epochs": stop_after_epochs}) + "\n")
         self.log("complete")

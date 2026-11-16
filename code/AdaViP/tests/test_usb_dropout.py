@@ -172,3 +172,72 @@ def test_resume_no_evaluation_and_keep_all_periodic_checkpoints(tmp_path):
     assert {p.name for p in (tmp_path / "run/checkpoints").glob('*.ckpt')} == {
         "latest.ckpt", *[f"epoch{i}.ckpt" for i in range(2, 11, 2)]}
     assert len(list((tmp_path / "archive").glob('epoch*.ckpt'))) == 5
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize("rate", [0., .05])
+def test_epoch_stop_preserves_schedule_weights_and_resume(tmp_path, layout, rate):
+    cfg = tiny_config(tmp_path, layout, rate)
+    cfg.training.num_epochs = 1000
+    cfg.runtime.stop_after_epochs = 6
+    path = tmp_path / "store"
+    group = zarr.open_group(str(path), "w")
+    group.create_group("meta").create_dataset("episode_ends", data=np.array([16, 32]))
+    data = group.create_group("data")
+    rng = np.random.default_rng(42)
+    for key, entry in cfg.shape_meta.obs.items():
+        shape = (8, 8, 3) if entry.type == "rgb" else (7,)
+        data.create_dataset(key, data=rng.random((32, *shape), dtype=np.float32))
+    data.create_dataset("action", data=rng.random((32, 6), dtype=np.float32))
+    cfg.task.dataset.zarr_path = str(path)
+    dataset = hydra.utils.instantiate(cfg.task.dataset)
+    epoch_steps = (len(dataset) + cfg.dataloader.batch_size - 1) // cfg.dataloader.batch_size
+    stopped = USBDropoutWorkspace(cfg)
+    stopped.run(dataset)
+    assert stopped.epoch == 6 and stopped.batch_in_epoch == 0
+    assert stopped.global_step == 6 * epoch_steps
+    marker = json.loads((Path(cfg.output_dir) / "COMPLETE.json").read_text())
+    assert marker["epoch"] == 6 and marker["schedule_epochs"] == 1000
+    assert not (Path(cfg.output_dir) / "SAFE_STOP.json").exists()
+    assert {p.name for p in (Path(cfg.output_dir) / "checkpoints").glob("*.ckpt")} == {
+        "latest.ckpt", "epoch2.ckpt", "epoch4.ckpt", "epoch6.ckpt"}
+    assert {p.name for p in Path(cfg.runtime.archive_dir).glob("*.ckpt")} == {
+        "epoch2.ckpt", "epoch4.ckpt", "epoch6.ckpt"}
+
+    reference_cfg = copy.deepcopy(cfg)
+    reference_cfg.output_dir = str(tmp_path / "reference")
+    reference_cfg.runtime.archive_dir = None
+    reference_cfg.runtime.stop_after_epochs = 0
+    reference = USBDropoutWorkspace(reference_cfg)
+    reference.run(dataset, stop_after_steps=6 * epoch_steps)
+    for branch in ("model", "ema_model"):
+        for key, value in getattr(reference, branch).state_dict().items():
+            torch.testing.assert_close(value, getattr(stopped, branch).state_dict()[key], rtol=0, atol=0)
+    assert stopped.scheduler.state_dict() == reference.scheduler.state_dict()
+    # Check the cosine portion, beyond the 500-update warmup, as well as the prefix.
+    assert stopped.scheduler.lr_lambdas[0](600) == reference.scheduler.lr_lambdas[0](600)
+    assert stopped.scheduler.lr_lambdas[0](epoch_steps * 1000) == 0
+
+    cfg.resume = str(Path(cfg.output_dir) / "checkpoints/latest.ckpt")
+    completed = USBDropoutWorkspace(cfg)
+    completed.run(dataset)
+    assert completed.global_step == 6 * epoch_steps
+    cfg.runtime.stop_after_epochs = 7
+    resumed = USBDropoutWorkspace(cfg)
+    resumed.run(dataset)
+    assert resumed.epoch == 7 and resumed.global_step == 7 * epoch_steps
+    assert (Path(cfg.output_dir) / "checkpoints/epoch7.ckpt").exists()
+    assert (Path(cfg.runtime.archive_dir) / "epoch7.ckpt").exists()
+
+
+def test_dense_configs_keep_original_scientific_protocol(tmp_path):
+    from adavip.manifeel.single_task_teacher_workspace import teacher_protocol
+    for layout in LAYOUTS:
+        for rate in [0., .05]:
+            original = make_config(layout, rate, tmp_path / "old")
+            dense = make_config(layout, rate, tmp_path / "new",
+                                checkpoint_every_epochs=10, stop_after_epochs=100)
+            assert teacher_protocol(dense) == teacher_protocol(original)
+            assert dense.training.num_epochs == 1000
+            assert dense.runtime.checkpoint_every_epochs == 10
+            assert dense.runtime.stop_after_epochs == 100

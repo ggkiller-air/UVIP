@@ -27,9 +27,12 @@ LAYOUTS = {
 }
 
 
-def make_config(layout: str, dropout: float, output: Path, archive: Path | None = None):
+def make_config(layout: str, dropout: float, output: Path, archive: Path | None = None,
+                *, checkpoint_every_epochs: int = 100, stop_after_epochs: int = 0):
     if layout not in LAYOUTS or dropout not in RATES:
         raise ValueError("Unknown USB experiment cell")
+    if checkpoint_every_epochs < 1 or not 0 <= stop_after_epochs <= 1000:
+        raise ValueError("Require positive checkpoint interval and stop_after_epochs in [0, 1000]")
     cfg = teacher_config("usb_insertion", "two", False, output)
     cfg.name = f"usb_{layout}_drop{round(dropout * 100):02d}_batch8_ep1000_seed42"
     cfg._target_ = "adavip.manifeel.usb_dropout.USBDropoutWorkspace"
@@ -48,7 +51,8 @@ def make_config(layout: str, dropout: float, output: Path, archive: Path | None 
     cfg.policy.obs_encoder._target_ = "adavip.manifeel.usb_dropout.USBDropoutEncoder"
     cfg.policy.dropout_probability = dropout
     cfg.training.num_epochs = 1000
-    cfg.runtime.checkpoint_every_epochs = 100
+    cfg.runtime.checkpoint_every_epochs = checkpoint_every_epochs
+    cfg.runtime.stop_after_epochs = stop_after_epochs
     cfg.runtime.checkpoint_every_steps = 0
     cfg.runtime.checkpoint_first_step = False
     cfg.runtime.validate_every = 0
@@ -84,9 +88,13 @@ def main():
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--smoke-gate", type=Path)
     parser.add_argument("--config-only", action="store_true")
+    parser.add_argument("--checkpoint-every-epochs", type=int, default=100)
+    parser.add_argument("--stop-after-epochs", type=int, default=0)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    cfg = make_config(args.layout, args.dropout, args.output, args.archive)
+    cfg = make_config(args.layout, args.dropout, args.output, args.archive,
+                      checkpoint_every_epochs=args.checkpoint_every_epochs,
+                      stop_after_epochs=args.stop_after_epochs)
     if args.config_only:
         OmegaConf.save(cfg, args.output / "config.yaml")
         return

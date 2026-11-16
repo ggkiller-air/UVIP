@@ -18,12 +18,28 @@ def validate_l1_training_protocol(cfg: object, baseline_path: Path | None = None
               "val_dataloader", "training", "diagnostics", "runtime")
     expected = {key: baseline[key] for key in fields}
     expected["variant"] = "l1"
+    protocol_variant = actual.get("protocol_variant", "original")
+    if protocol_variant not in ("original", "l1_dropout05_e1000", "l1_dropout05_e1000_stop100"):
+        raise ValueError("Unknown L1 training protocol variant")
+    dense_dropout = protocol_variant in ("l1_dropout05_e1000", "l1_dropout05_e1000_stop100")
+    if dense_dropout:
+        expected["training"] = dict(expected["training"], num_epochs=1000,
+            checkpoint_epochs=list(range(10, 101, 10)) + list(range(150, 1001, 50)))
+        archive_dir = actual["runtime"].get("archive_dir")
+        if not isinstance(archive_dir, str) or not Path(archive_dir).is_absolute():
+            raise ValueError("Dense L1 dropout requires an absolute checkpoint archive directory")
+        expected["runtime"] = dict(expected["runtime"], archive_dir=archive_dir)
+        if protocol_variant == "l1_dropout05_e1000_stop100":
+            expected["training"]["checkpoint_epochs"] = list(range(10, 1001, 10))
+            expected["runtime"]["stop_after_epochs"] = 100
     errors = [key for key in fields if actual[key] != expected[key]]
     is_future = "experiment" in actual
     dataset = dict(actual["dataset"])
     policy = dict(actual["policy"])
     encoder = dict(policy["obs_encoder"])
     if is_future:
+        if dense_dropout:
+            errors.append("dropout protocol cannot use a Future branch")
         if actual["experiment"] not in ("B", "C", "D", "E") or actual["future"]["offset"] != 4:
             errors.append("future experiment")
         if dataset.pop("_target_") != "adavip.manifeel.stage1_future_dataset.Stage1FutureDataset":
@@ -36,7 +52,7 @@ def validate_l1_training_protocol(cfg: object, baseline_path: Path | None = None
         if encoder["_target_"] != "adavip.manifeel.l1_dropout.L1DropoutObsEncoder":
             errors.append("policy.obs_encoder._target_")
         encoder["_target_"] = baseline["policy"]["obs_encoder"]["_target_"]
-        probability = 0.9
+        probability = 0.95 if dense_dropout else 0.9
     if policy["full_input_probability"] != probability:
         errors.append("policy.full_input_probability")
     policy["full_input_probability"] = baseline["policy"]["full_input_probability"]

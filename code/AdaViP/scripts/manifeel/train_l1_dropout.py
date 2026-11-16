@@ -1,8 +1,9 @@
-"""Train the L1 10% input-dropout ablation from scratch on one allocated H200."""
+"""Train a validated L1 input-dropout protocol on one allocated H200."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import signal
@@ -69,6 +70,8 @@ def main() -> None:
     """Enforce the original L1 protocol and save exact state on scheduler signals."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--preflight-only", action="store_true")
+    parser.add_argument("--smoke-gate", type=Path)
     parser.add_argument("overrides", nargs="*")
     args = parser.parse_args()
     cfg = OmegaConf.load(args.config)
@@ -76,6 +79,25 @@ def main() -> None:
     cfg = OmegaConf.merge(cfg, OmegaConf.from_dotlist(args.overrides))
     OmegaConf.resolve(cfg)
     validate_l1_training_protocol(cfg)
+    dense_dropout = cfg.get("protocol_variant") in ("l1_dropout05_e1000", "l1_dropout05_e1000_stop100")
+    if args.preflight_only and not dense_dropout:
+        raise ValueError("The bounded preflight is for the dense 5% dropout protocol")
+    if dense_dropout:
+        source_sha256 = hashlib.sha256(Path("source.sha256").read_bytes()).hexdigest()
+        if not args.preflight_only:
+            if args.smoke_gate is None:
+                raise ValueError("Dense dropout training requires its same-source GPU preflight")
+            gate = json.loads((args.smoke_gate / "SMOKE_PASS.json").read_text())
+            if not (gate["passed"] and gate["source_sha256"] == source_sha256
+                    and gate["batch_size"] == 64 and gate["num_epochs"] == 1000
+                    and gate["full_input_probability"] == .95
+                    and gate.get("stop_after_epochs", 0) == cfg.runtime.get("stop_after_epochs", 0)
+                    and gate["checkpoint_epochs"] == list(cfg.training.checkpoint_epochs)):
+                raise ValueError("GPU preflight source or training configuration differs")
+        else:
+            if cfg.resume:
+                raise ValueError("Preflight must start from fresh initialization")
+            cfg.runtime.stop_after_steps = 40
     if (not torch.cuda.is_available() or torch.cuda.device_count() != 1
             or "H200" not in torch.cuda.get_device_name(0)):
         raise RuntimeError("Training requires exactly one allocated H200")
@@ -98,7 +120,34 @@ def main() -> None:
 
     for signum in (signal.SIGUSR1, signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, request_stop)
+    if args.preflight_only:
+        preflight(workspace)
     workspace.run()
+    if args.preflight_only:
+        if workspace.global_step != 40 or workspace._stop_requested != "bounded_cpu_test":
+            if workspace._stop_requested:
+                (output / "RETRY_PREFLIGHT").write_text(str(workspace._stop_requested) + "\n")
+            raise RuntimeError("GPU preflight did not finish its 40 optimizer updates")
+        trainer_cpus = sorted(os.sched_getaffinity(0))
+        workers = workspace._persistent_loader._iterator._workers
+        affinities = [{"pid": worker.pid, "cpus": sorted(os.sched_getaffinity(worker.pid))}
+                      for worker in workers]
+        if len(trainer_cpus) < int(os.environ["SLURM_CPUS_PER_TASK"]) or len(affinities) != 8:
+            raise RuntimeError("GPU preflight CPU/worker allocation differs")
+        if not all(len(worker["cpus"]) == 1 and set(worker["cpus"]) <= set(trainer_cpus)
+                   for worker in affinities):
+            raise RuntimeError("GPU preflight worker affinity differs")
+        report = {"passed": True, "source_sha256": source_sha256,
+                  "batch_size": cfg.dataloader.batch_size, "num_epochs": cfg.training.num_epochs,
+                  "full_input_probability": cfg.policy.full_input_probability,
+                  "stop_after_epochs": cfg.runtime.get("stop_after_epochs", 0),
+                  "checkpoint_epochs": list(cfg.training.checkpoint_epochs),
+                  "optimizer_updates": workspace.global_step, "ema_updates": workspace.ema_step,
+                  "trainer_cpus": trainer_cpus, "workers": affinities,
+                  "checkpoint_bytes": (output / "checkpoints/latest.ckpt").stat().st_size,
+                  "runtime": runtime}
+        (output / "SMOKE_PASS.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(json.dumps({"event": "smoke_passed", **report}), flush=True)
 
 
 if __name__ == "__main__":

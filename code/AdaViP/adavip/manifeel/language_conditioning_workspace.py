@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import time
 from pathlib import Path
 from typing import Iterator
@@ -132,6 +133,23 @@ class LanguageConditioningWorkspace(FullSensorWorkspace):
         self._capture_rng()
         self._save("latest")
 
+    def _archive_fixed_checkpoints(self) -> None:
+        """Copy fixed snapshots atomically, including any interrupted prior copy."""
+        archive_dir = OmegaConf.select(self.cfg, "runtime.archive_dir")
+        if not archive_dir:
+            return
+        archive = Path(archive_dir)
+        archive.mkdir(parents=True, exist_ok=True)
+        for path in sorted((Path(self.output_dir) / "checkpoints").glob("epoch*.ckpt")):
+            target = archive / path.name
+            if target.exists():
+                if target.stat().st_size != path.stat().st_size:
+                    raise ValueError(f"Checkpoint archive size differs: {target}")
+                continue
+            temporary = target.with_suffix(".partial")
+            shutil.copy2(path, temporary)
+            temporary.replace(target)
+
     def _finish_stop(self, output: Path) -> None:
         self._save_latest()
         (output / "SAFE_STOP.json").write_text(json.dumps({"step": self.global_step, "reason": self._stop_requested}))
@@ -151,10 +169,15 @@ class LanguageConditioningWorkspace(FullSensorWorkspace):
     def run(self) -> None:
         """Start formal optimization immediately, then preload and use all decoded RAM."""
         cfg, device = self.cfg, self._device()
+        stop_after_epochs = int(OmegaConf.select(cfg, "runtime.stop_after_epochs", default=0))
+        if stop_after_epochs < 0 or stop_after_epochs > cfg.training.num_epochs:
+            raise ValueError("stop_after_epochs must be between zero and num_epochs")
+        end_epoch = stop_after_epochs or cfg.training.num_epochs
         output = Path(self.output_dir)
         output.mkdir(parents=True, exist_ok=True)
         if not cfg.resume and (output / "checkpoints/latest.ckpt").exists():
             raise FileExistsError("Use resume or a new output directory")
+        self._archive_fixed_checkpoints()
         dataset = self._make_dataset()
         if cfg.runtime.expected_samples and len(dataset) != cfg.runtime.expected_samples:
             raise ValueError("Unexpected all-demonstration anchor count")
@@ -208,7 +231,7 @@ class LanguageConditioningWorkspace(FullSensorWorkspace):
         epoch_steps = math.ceil(len(dataset) / cfg.dataloader.batch_size)
         total_steps = epoch_steps * cfg.training.num_epochs
         starting_step = self.global_step
-        for epoch_index in range(self.epoch, cfg.training.num_epochs):
+        for epoch_index in range(self.epoch, end_epoch):
             if not 0 <= self.batch_in_epoch <= epoch_steps:
                 raise ValueError("Invalid checkpoint cursor")
             epoch_started = time.perf_counter()
@@ -317,5 +340,8 @@ class LanguageConditioningWorkspace(FullSensorWorkspace):
                     raise FileExistsError("Refusing to overwrite a fixed epoch checkpoint")
                 # Pin the complete atomic latest inode; no second multi-GB serialization.
                 os.link(output / "checkpoints/latest.ckpt", path)
+                self._archive_fixed_checkpoints()
             self._write_metrics(metrics, output)
-        (output / "COMPLETE.json").write_text(json.dumps({"epochs": self.epoch, "updates": self.global_step}))
+        (output / "COMPLETE.json").write_text(json.dumps({
+            "epochs": self.epoch, "updates": self.global_step,
+            "schedule_epochs": cfg.training.num_epochs, "stop_after_epochs": stop_after_epochs}))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from pathlib import Path
 
 import pytest
@@ -61,8 +62,12 @@ def test_all_nine_masks_remove_information_and_gradients(data_args: dict, tmp_pa
         assert observations[key].grad[presence[:, column]].abs().sum() > 0
 
 
-def test_drop10_distribution_and_rng_isolation(data_args: dict, tmp_path: Path) -> None:
-    workspace = L1DropoutWorkspace(dropout_config(data_args, tmp_path / "rng"))
+@pytest.mark.parametrize("full_probability", [.9, .95])
+def test_dropout_distribution_and_rng_isolation(data_args: dict, tmp_path: Path, full_probability) -> None:
+    cfg = dropout_config(data_args, tmp_path / "rng")
+    cfg.policy.full_input_probability = full_probability
+    workspace = L1DropoutWorkspace(cfg)
+    workspace._validate_input_protocol()
     rng = torch.get_rng_state().clone()
     ids = workspace._sample_training_conditions(100000, torch.device("cpu"))
     counts = torch.bincount(ids, minlength=10).double() / len(ids)
@@ -70,11 +75,16 @@ def test_drop10_distribution_and_rng_isolation(data_args: dict, tmp_path: Path) 
     assert torch.equal(rng, torch.get_rng_state())
 
 
-def test_exact_dropout_optimizer_ema_resume(data_args: dict, tmp_path: Path) -> None:
+@pytest.mark.parametrize("full_probability", [.9, .95])
+def test_exact_dropout_optimizer_ema_resume(data_args: dict, tmp_path: Path, full_probability) -> None:
     cfg = dropout_config(data_args, tmp_path / "complete")
+    cfg.policy.full_input_probability = full_probability
+    cfg.runtime.archive_dir = str(tmp_path / "complete_archive")
     complete = L1DropoutWorkspace(cfg, cfg.output_dir)
     complete.run()
     stopped_cfg = dropout_config(data_args, tmp_path / "stopped")
+    stopped_cfg.policy.full_input_probability = full_probability
+    stopped_cfg.runtime.archive_dir = str(tmp_path / "resumed_archive")
     stopped_cfg.runtime.stop_after_steps = 3
     stopped = L1DropoutWorkspace(stopped_cfg, stopped_cfg.output_dir)
     stopped.run()
@@ -94,6 +104,16 @@ def test_exact_dropout_optimizer_ema_resume(data_args: dict, tmp_path: Path) -> 
     assert torch.equal(complete._noise_generator.get_state(), resumed._noise_generator.get_state())
     assert torch.equal(complete._dropout_generator.get_state(), resumed._dropout_generator.get_state())
     assert (Path(resumed_cfg.output_dir) / "checkpoints/epoch2.ckpt").exists()
+    fixed = Path(resumed_cfg.output_dir) / "checkpoints/epoch2.ckpt"
+    archive = Path(resumed_cfg.runtime.archive_dir) / "epoch2.ckpt"
+    assert archive.read_bytes() == fixed.read_bytes()
+    assert not archive.samefile(fixed)
+    # Reconcile an interrupted archive copy without retraining or changing weights.
+    archive.unlink()
+    archive.with_suffix(".partial").write_bytes(b"interrupted")
+    resumed._archive_fixed_checkpoints()
+    assert archive.read_bytes() == fixed.read_bytes()
+    assert not archive.with_suffix(".partial").exists()
 
 
 def test_formal_config() -> None:
@@ -101,6 +121,58 @@ def test_formal_config() -> None:
     assert cfg.variant == "l1" and cfg.policy.full_input_probability == 0.9
     assert cfg.dataloader.batch_size == 64 and cfg.training.num_epochs == 500
     assert list(cfg.training.checkpoint_epochs) == [50, 100, 200, 300, 400, 500]
+
+
+def test_epoch_stop_preserves_1000_epoch_prefix_and_resume(data_args: dict, tmp_path: Path) -> None:
+    cfg = dropout_config(data_args, tmp_path / "epoch_stop")
+    cfg.policy.full_input_probability = .95
+    cfg.training.num_epochs = 1000
+    cfg.runtime.stop_after_epochs = 2
+    cfg.runtime.archive_dir = str(tmp_path / "epoch_archive")
+    bounded = L1DropoutWorkspace(cfg, cfg.output_dir)
+    bounded.run()
+    output = Path(cfg.output_dir)
+    assert bounded.epoch == 2 and bounded.global_step == 18 and bounded.batch_in_epoch == 0
+    assert not (output / "SAFE_STOP.json").exists()
+    assert json.loads((output / "COMPLETE.json").read_text()) == {
+        "epochs": 2, "updates": 18, "schedule_epochs": 1000, "stop_after_epochs": 2}
+    for epoch in (1, 2):
+        fixed = output / "checkpoints" / f"epoch{epoch}.ckpt"
+        assert fixed.read_bytes() == (Path(cfg.runtime.archive_dir) / fixed.name).read_bytes()
+
+    reference_cfg = copy.deepcopy(cfg)
+    reference_cfg.output_dir = str(tmp_path / "unbounded_prefix")
+    reference_cfg.runtime.archive_dir = str(tmp_path / "reference_archive")
+    reference_cfg.runtime.stop_after_epochs = 0
+    reference_cfg.runtime.stop_after_steps = 18
+    reference = L1DropoutWorkspace(reference_cfg, reference_cfg.output_dir)
+    reference.run()
+
+    interrupted_cfg = copy.deepcopy(cfg)
+    interrupted_cfg.output_dir = str(tmp_path / "interrupted")
+    interrupted_cfg.runtime.archive_dir = str(tmp_path / "resumed_archive")
+    interrupted_cfg.runtime.stop_after_steps = 3
+    interrupted = L1DropoutWorkspace(interrupted_cfg, interrupted_cfg.output_dir)
+    interrupted.run()
+    interrupted_cfg.runtime.stop_after_steps = 0
+    interrupted_cfg.resume = str(Path(interrupted_cfg.output_dir) / "checkpoints/latest.ckpt")
+    resumed = L1DropoutWorkspace(interrupted_cfg, interrupted_cfg.output_dir)
+    resumed.run()
+    assert resumed.epoch == 2 and resumed.global_step == 18
+    for other in (reference, resumed):
+        for attr in ("model", "ema_model"):
+            for name, value in getattr(bounded, attr).state_dict().items():
+                torch.testing.assert_close(value, getattr(other, attr).state_dict()[name], rtol=0, atol=0)
+        assert bounded.optimizer.param_groups[0]["lr"] == other.optimizer.param_groups[0]["lr"]
+        for index, state in bounded.optimizer.state_dict()["state"].items():
+            for name, value in state.items():
+                torch.testing.assert_close(value, other.optimizer.state_dict()["state"][index][name], rtol=0, atol=0)
+        assert torch.equal(bounded._dropout_generator.get_state(), other._dropout_generator.get_state())
+        assert torch.equal(bounded._noise_generator.get_state(), other._noise_generator.get_state())
+    # Resubmission of a complete checkpoint performs no further optimizer updates.
+    completed_resume = L1DropoutWorkspace(interrupted_cfg, interrupted_cfg.output_dir)
+    completed_resume.run()
+    assert completed_resume.global_step == 18 and completed_resume.epoch == 2
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="Normalizer device regression requires CUDA")
