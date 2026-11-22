@@ -148,19 +148,24 @@ class USBUVIPDataset:
     """Join verified K64 labels to native windows, never using heldout labels in training."""
 
     def __init__(self, labels: str, **kwargs):
+        self.native = USBUpstreamDataset(**kwargs)
+        expected = complete_index((self.native, self.native.get_validation_dataset()))
+        self.rows = np.flatnonzero(expected['split'] == 0)
+        if labels is None:
+            self.index = expected
+            self.utility = None
+            self.manifest = {**self.native.manifest, 'window_protocol': 'complete_windows_only'}
+            return
         directory = Path(labels)
         receipt = json.loads((directory/'COMPLETE.json').read_text())
         for name in ('window_index.npy', 'utility.npy'):
             if hashlib.sha256((directory/name).read_bytes()).hexdigest() != receipt['files'][name]:
                 raise ValueError('Label checksum mismatch')
-        self.native = USBUpstreamDataset(**kwargs)
         self.index = np.load(directory/'window_index.npy')
         self.utility = np.load(directory/'utility.npy')
-        expected = complete_index((self.native, self.native.get_validation_dataset()))
         np.testing.assert_array_equal(self.index, expected)
         if self.utility.shape != (len(self.index), 2) or not np.isfinite(self.utility).all():
             raise ValueError('Invalid utility labels')
-        self.rows = np.flatnonzero(self.index['split'] == 0)
         self.manifest = {**self.native.manifest, 'label_contract': receipt['contract'],
                          'label_directory': str(directory.resolve()), 'label_files': receipt['files'],
                          'window_protocol': 'complete_windows_only', 'utility_order': ['vision', 'tactile']}
@@ -171,7 +176,8 @@ class USBUVIPDataset:
     def __getitem__(self, position):
         row = self.rows[position]
         result = self.native[int(self.index[row]['dataset_index'])]
-        result['utility'] = torch.as_tensor(self.utility[row].copy(), dtype=torch.float32)
+        if self.utility is not None:
+            result['utility'] = torch.as_tensor(self.utility[row].copy(), dtype=torch.float32)
         return result
 
     def get_normalizer(self):

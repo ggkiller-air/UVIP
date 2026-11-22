@@ -20,7 +20,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from adavip.manifeel.full_sensor_workspace import normalizer_fingerprint
 from adavip.manifeel.usb_utility_labels import (
-    CONDITIONS, DIMENSIONS, aggregate, complete_index, conditionings, score, shared_draws,
+    CONDITIONS, DIMENSIONS, aggregate, complete_index, conditionings, modality_keys, score, shared_draws,
 )
 from adavip.manifeel.utility_label_store import atomic_json, file_hash
 from diffusion_policy.common.pytorch_util import dict_apply
@@ -50,9 +50,11 @@ def load_teacher(spec, device):
         raise ValueError('Checkpoint file changed since submission')
     payload = torch.load(path, map_location='cpu', pickle_module=dill)
     epoch, step = (dill.loads(payload['pickles'][key]) for key in ('epoch', 'global_step'))
-    if (epoch, step) != (100, 68700):
+    if (epoch, step) != (spec.get('epoch', 100), spec.get('global_step', 68700)):
         raise ValueError(f'Wrong checkpoint epoch/update: {epoch}/{step}')
     cfg = payload['cfg']
+    if cfg.task.name != spec.get('task', 'usb_insertion'):
+        raise ValueError('Wrong teacher task')
     if (cfg.policy.dropout_probability != spec['dropout']
             or cfg.policy._target_ != 'adavip.manifeel.usb_dropout.USBDropoutPolicy'):
         raise ValueError('Wrong teacher architecture/dropout')
@@ -70,7 +72,7 @@ def load_teacher(spec, device):
         raise ValueError('Dataset manifest changed')
     datasets = (dataset, dataset.get_validation_dataset())
     index = complete_index(datasets)
-    if tuple(np.bincount(index['split'])) != (5098, 128):
+    if tuple(np.bincount(index['split'])) != tuple(spec.get('window_counts', (5098, 128))):
         raise ValueError('Unexpected complete-window coverage')
     return policy, datasets, index
 
@@ -82,7 +84,7 @@ def check_policy(policy, batch):
     encoder = policy.obs_encoder
     normalized = policy.normalizer.normalize(batch['obs'])
     flat = {key: value[:, :2].flatten(0, 1) for key, value in normalized.items()}
-    names = ('full', 'wrist', 'right_tactile_camera_taxim')
+    names = ('full', *modality_keys(policy))
     for c, name in enumerate(names):
         encoder.presence = policy.condition_presence[policy.condition_names.index(name)].expand(
             len(batch['action']) * 2, -1)
@@ -110,7 +112,7 @@ def check_policy(policy, batch):
                 encoder.presence = None
             np.testing.assert_allclose(actual[c], expected, rtol=5e-5, atol=1e-7)
             errors.append(abs(float(actual[c]) - expected))
-    steps, noise = shared_draws(np.arange(len(batch['action'])))
+    steps, noise = shared_draws(np.arange(len(batch['action'])), action_dim=policy.action_dim)
     # Two independent batching routes for all64 draws on two real windows.
     fast = score(policy, batch, cond, steps, noise, chunk=64)
     reference = score(policy, batch, cond, steps, noise, chunk=1)
@@ -122,7 +124,7 @@ def check_policy(policy, batch):
             'feature_masks_exact': True, 'state_preserved': True, 'draws_checked': 64}
 
 
-def read_shard(path, contract, expected_index):
+def read_shard(path, contract, expected_index, action_dim=6):
     marker = path.with_suffix('.json')
     if not marker.exists():
         return None
@@ -132,7 +134,7 @@ def read_shard(path, contract, expected_index):
     with np.load(path, allow_pickle=False) as saved:
         arrays = {key: saved[key] for key in saved.files}
     np.testing.assert_array_equal(arrays['index'], expected_index)
-    times, noise = shared_draws(expected_index['window_id'])
+    times, noise = shared_draws(expected_index['window_id'], action_dim=action_dim)
     np.testing.assert_array_equal(arrays['timesteps'], times)
     np.testing.assert_array_equal(arrays['noise'], noise)
     for key, value in aggregate(arrays['losses'], times).items():
@@ -140,11 +142,11 @@ def read_shard(path, contract, expected_index):
     return arrays
 
 
-def generate(policy, datasets, index, root, contract, stopping):
+def generate(policy, datasets, index, root, contract, stopping, *, epoch=100, updates=68700):
     (root/'shards').mkdir(parents=True, exist_ok=True)
     manifest = {'contract': contract, 'conditions': CONDITIONS, 'dimensions': DIMENSIONS,
-                'weights': 'ema', 'epoch': 100, 'updates': 68700, 'counts': [5098, 128],
-                'definition': 'paired masked-minus-full epsilon MSE over16x6; weighted uniform t',
+                'weights': 'ema', 'epoch': epoch, 'updates': updates, 'counts': np.bincount(index['split']).tolist(),
+                'definition': f'paired masked-minus-full epsilon MSE over16x{policy.action_dim}; weighted uniform t',
                 'mask': 'zero512D post-ResNet image blocks across both frames; state retained',
                 'normalization': 'inherited whole-store official normalizer; raw signed utility'}
     if (root/'manifest.json').exists() and json.loads((root/'manifest.json').read_text()) != json.loads(json.dumps(manifest)):
@@ -156,7 +158,7 @@ def generate(policy, datasets, index, root, contract, stopping):
     ranges = [(a, min(a+width, len(index))) for a in range(0, len(index), width)]
     first = len(index)
     for start, stop in ranges:
-        if read_shard(root/'shards'/f'{start:06d}_{stop:06d}.npz', contract, index[start:stop]) is None:
+        if read_shard(root/'shards'/f'{start:06d}_{stop:06d}.npz', contract, index[start:stop], policy.action_dim) is None:
             first = start
             break
     loader = DataLoader(Windows(datasets, index[first:]), batch_size=width, shuffle=False,
@@ -169,9 +171,9 @@ def generate(policy, datasets, index, root, contract, stopping):
             atomic_json(root/'SAFE_STOP.json', {'next_window': start})
             return False
         path = root/'shards'/f'{start:06d}_{stop:06d}.npz'
-        if read_shard(path, contract, index[start:stop]) is not None:
+        if read_shard(path, contract, index[start:stop], policy.action_dim) is not None:
             continue
-        steps, noise = shared_draws(index['window_id'][start:stop])
+        steps, noise = shared_draws(index['window_id'][start:stop], action_dim=policy.action_dim)
         losses = []
         for offset in range(0, stop-start, 4):
             batch = dict_apply(cpu_batch, lambda x: x[offset:offset+4].to('cuda:0'))
@@ -192,7 +194,7 @@ def generate(policy, datasets, index, root, contract, stopping):
         print(json.dumps(progress), flush=True)
     combined = {key: [] for key in ('utility', 'weighted_losses', 'utility_variance', 'k32_utility')}
     for start, stop in ranges:
-        arrays = read_shard(root/'shards'/f'{start:06d}_{stop:06d}.npz', contract, index[start:stop])
+        arrays = read_shard(root/'shards'/f'{start:06d}_{stop:06d}.npz', contract, index[start:stop], policy.action_dim)
         if arrays is None:
             raise RuntimeError('Incomplete shards')
         for key in combined:

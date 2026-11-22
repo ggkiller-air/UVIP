@@ -21,37 +21,48 @@ from scripts.manifeel.train_single_task_teacher import make_config as base_confi
 LABELS = Path('/data/wangzihao/experiments/manifeel/usb_paper_e100_utility_k64_20261115')
 
 
-def make_config(variant, rate, output, archive=None, labels_root=LABELS):
+def make_config(variant, rate, output, archive=None, labels_root=LABELS, *, task_id='usb_insertion',
+                teacher_rates=('05', '20'), require_labels=True, stop_epoch=200, save_every=20):
     """Build the user's E1000 schedule/E200 stop/20-epoch retention contract."""
     if variant not in ('A','B','C','D','E','F') or rate not in ('05','20'):
         raise ValueError('Only requested A--F and dropout05/20 are allowed')
-    cfg = base_config('usb_insertion', 'two', False, output)
+    cfg = base_config(task_id, 'two', False, output)
     cfg._target_ = 'adavip.manifeel.usb_uvip.USBUVIPWorkspace'
     cfg.name = f'usb_uvip_{variant}_teacher{rate}_b8_e1000_stop200'
     cfg.policy._target_ = 'adavip.manifeel.usb_uvip.USBUVIPPolicy'
     cfg.policy.obs_encoder._target_ = 'adavip.manifeel.usb_uvip.USBUVIPEncoder'
     cfg.policy.obs_encoder.variant = variant
     samples = []
-    for source in ('05','20'):
+    for source in teacher_rates if require_labels else ():
         directory = labels_root/f'drop{source}'
         index = np.load(directory/'window_index.npy')
         samples.append(np.load(directory/'utility.npy')[index['split'] == 0])
-    rms = np.sqrt(np.mean(np.concatenate(samples)**2, axis=0))
-    if not np.all(rms > 0):
-        raise ValueError('Pooled train label RMS must be positive')
+    values = np.concatenate(samples) if samples else np.ones((1, 2))
+    rms = np.sqrt(np.mean(values**2, axis=0))
+    # A zero-only target stays zero when divided by a unit scale.
+    rms = np.where(np.all(values == 0, axis=0), 1., rms)
+    if not np.all(np.isfinite(rms) & (rms > 0)):
+        raise ValueError('Invalid pooled training label RMS')
     cfg.policy.utility_rms = rms.tolist()
     cfg.policy.utility_weight = .05
     cfg.task.dataset._target_ = 'adavip.manifeel.usb_uvip.USBUVIPDataset'
-    cfg.task.dataset.labels = str(labels_root/f'drop{rate}')
+    if require_labels and not (labels_root/f'drop{rate}'/'COMPLETE.json').is_file():
+        raise ValueError('Label generation is incomplete')
+    if not require_labels and variant not in ('B', 'D', 'E'):
+        raise ValueError('This variant requires utility supervision')
+    cfg.task.dataset.labels = str(labels_root/f'drop{rate}') if require_labels else None
     contract = json.loads((labels_root/'contract.json').read_text())
     cfg.uvip = {'variant': variant, 'teacher_rate': rate,
                 'teacher': contract['teachers'][rate], 'utility_warmup_epochs': int(variant in 'ACF'),
                 'label_contract': hashlib.sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest(),
                 'utility_scale': 'pooled training-only RMS of dropout05 and dropout20; same scale for all cells',
                 'initialization': 'EMA ResNet tensors only; all other weights and optimizer/scheduler fresh'}
+    if teacher_rates != ('05', '20'):
+        cfg.name = f'{task_id}_uvip_{variant}_teacher{rate}_b8_e1000_stop{stop_epoch}'
+        cfg.uvip.utility_scale = 'task-specific training-only RMS, drop05' if require_labels else 'unused'
     cfg.training.num_epochs = 1000
-    cfg.runtime.stop_after_epochs = 200
-    cfg.runtime.checkpoint_every_epochs = 20
+    cfg.runtime.stop_after_epochs = stop_epoch
+    cfg.runtime.checkpoint_every_epochs = save_every
     cfg.runtime.checkpoint_every_steps = 0
     cfg.runtime.checkpoint_first_step = False
     cfg.runtime.validate_every = 0
@@ -66,8 +77,10 @@ def initialize(workspace):
     if path.stat().st_size != spec.bytes or path.stat().st_mtime_ns != spec.mtime_ns:
         raise ValueError('Teacher checkpoint changed')
     payload = torch.load(path, map_location='cpu', pickle_module=dill)
-    if (dill.loads(payload['pickles']['epoch']), dill.loads(payload['pickles']['global_step'])) != (100, 68700):
+    if (dill.loads(payload['pickles']['epoch']), dill.loads(payload['pickles']['global_step'])) != (spec.get('epoch', 100), spec.get('global_step', 68700)):
         raise ValueError('Wrong teacher checkpoint')
+    if payload['cfg'].task.name != workspace.cfg.task.name:
+        raise ValueError('Teacher belongs to a different task')
     before = hashlib.sha256()
     for p in workspace.model.model.parameters():
         before.update(p.detach().numpy().tobytes())

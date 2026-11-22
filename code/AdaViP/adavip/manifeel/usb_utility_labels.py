@@ -30,7 +30,7 @@ def complete_index(datasets):
     return result
 
 
-def shared_draws(window_ids, seed=20261115):
+def shared_draws(window_ids, seed=20261115, *, action_dim=6):
     """Independent window streams shared across all teachers and intervention conditions."""
     steps, noises = [], []
     for identity in window_ids:
@@ -39,7 +39,7 @@ def shared_draws(window_ids, seed=20261115):
             rng.integers(low, high, size=count, dtype=np.int64)
             for (low, high), count in zip(STRATA, BASE_COUNTS)]) for _ in range(4)]))
         noise_seed = int(np.random.SeedSequence([seed, int(identity), 1]).generate_state(1)[0])
-        noises.append(torch.randn(64, 16, 6, generator=torch.Generator().manual_seed(noise_seed)).numpy())
+        noises.append(torch.randn(64, 16, action_dim, generator=torch.Generator().manual_seed(noise_seed)).numpy())
     return np.stack(steps), np.stack(noises)
 
 
@@ -73,13 +73,21 @@ def aggregate(losses, timesteps):
             "k32_utility": np.stack([x[:, 1:] - x[:, :1] for x in halves], axis=1)}
 
 
+def modality_keys(policy):
+    """Identify the two paper-input image blocks in semantic order."""
+    keys = policy.obs_encoder.rgb_keys
+    cameras = [key for key in keys if key in ('front', 'wrist')]
+    if len(keys) != 2 or len(cameras) != 1 or 'right_tactile_camera_taxim' not in keys:
+        raise ValueError(f'Unexpected paper-input sensors: {keys}')
+    return cameras[0], 'right_tactile_camera_taxim'
+
+
 @torch.inference_mode()
 def conditionings(policy, observations):
     """Apply the trained feature-zero intervention, with explicit modality names."""
     encoder = policy.obs_encoder
-    if (encoder.rgb_keys != ["right_tactile_camera_taxim", "wrist"]
-            or encoder.low_dim_keys != ["state"] or policy.n_obs_steps != 2
-            or policy.action_dim != 6 or policy.horizon != 16):
+    if (encoder.low_dim_keys != ["state"] or policy.n_obs_steps != 2
+            or policy.action_dim not in (6, 7) or policy.horizon != 16):
         raise ValueError("Only native USB paper-input teachers are supported")
     normalized = policy.normalizer.normalize(observations)
     flat = {key: value[:, :2].flatten(0, 1) for key, value in normalized.items()}
@@ -89,7 +97,7 @@ def conditionings(policy, observations):
     # Sorted native layout is tactile512, vision512, state7, for each frame.
     features = encoder(flat).reshape(batch, 2, 1031)
     result = [features.flatten(1)]
-    for name in ("wrist", "right_tactile_camera_taxim"):
+    for name in modality_keys(policy):
         masked = features.clone()
         position = encoder.rgb_keys.index(name) * 512
         masked[:, :, position:position + 512] = 0
@@ -101,13 +109,13 @@ def conditionings(policy, observations):
 def score(policy, batch, conditions, timesteps, noise, chunk=64):
     """Return individual epsilon MSEs; never invoke the batch-reduced training loss."""
     count, draws = timesteps.shape
-    if noise.shape != (count, draws, 16, 6) or conditions.shape != (3, count, 2062):
+    if noise.shape != (count, draws, 16, policy.action_dim) or conditions.shape != (3, count, 2062):
         raise ValueError("Invalid paired scoring shapes")
     if policy.noise_scheduler.config.prediction_type != "epsilon" or chunk < 1:
         raise ValueError("Expected epsilon prediction and positive batching")
     device = conditions.device
     actions = policy.normalizer["action"].normalize(batch["action"])
-    noises = torch.as_tensor(noise.reshape(-1, 16, 6), device=device)
+    noises = torch.as_tensor(noise.reshape(-1, 16, policy.action_dim), device=device)
     times = torch.as_tensor(timesteps.reshape(-1), device=device)
     result = torch.empty((count * draws, 3), device=device)
     for start in range(0, count * draws, chunk):

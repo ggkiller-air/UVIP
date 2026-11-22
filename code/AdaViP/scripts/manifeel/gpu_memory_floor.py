@@ -132,6 +132,8 @@ def main() -> None:
     parser.add_argument("--fraction", type=float, default=.16)
     parser.add_argument("--interval", type=float, default=60)
     parser.add_argument("--parent-pid", type=int)
+    parser.add_argument("--lock-dir", type=Path,
+                        help="Optional node-local lock directory when shared storage lacks flock")
     args = parser.parse_args()
     if not .15 < args.fraction <= .25 or args.interval < 1 or args.expected_devices < 1:
         parser.error("Require .15 < fraction <= .25, interval >= 1 and expected-devices >= 1")
@@ -139,7 +141,9 @@ def main() -> None:
     stopping = threading.Event()
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stopping.set())
-    with (args.output / "memory_floor.lock").open("a") as lock:
+    lock_dir = args.lock_dir if args.lock_dir is not None else args.output
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    with (lock_dir / "memory_floor.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

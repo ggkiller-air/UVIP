@@ -13,11 +13,11 @@ from diffusion_policy.model.common.normalizer import LinearNormalizer, SingleFie
 from diffusion_policy.policy.diffusion_unet_image_policy import DiffusionUnetImagePolicy
 
 
-def model_and_batch():
+def model_and_batch(camera='wrist', action_dim=6):
     torch.manual_seed(42)
     torch.set_num_threads(1)
     shape = {'obs': {key: {'shape': [3, 4, 4], 'type': 'rgb'}
-                     for key in ('wrist', 'right_tactile_camera_taxim')}, 'action': {'shape': [6]}}
+                     for key in (camera, 'right_tactile_camera_taxim')}, 'action': {'shape': [action_dim]}}
     shape['obs']['state'] = {'shape': [7], 'type': 'low_dim'}
     encoder = USBDropoutEncoder(shape, nn.Sequential(nn.Conv2d(3, 512, 1),
                                 nn.AdaptiveAvgPool2d(1), nn.Flatten()))
@@ -31,7 +31,7 @@ def model_and_batch():
     policy.set_normalizer(normalizer)
     policy.eval().requires_grad_(False)
     batch = {'obs': {k: torch.randn(2, 2, *v['shape']) for k,v in shape['obs'].items()},
-             'action': torch.randn(2, 16, 6)}
+             'action': torch.randn(2, 16, action_dim)}
     return policy, batch
 
 
@@ -145,3 +145,9 @@ def test_report_checks_shared_shards_and_emits_pairwise_statistics(tmp_path, mon
               and r['left_dropout']==0 and r['right_dropout']==20)
     assert abs(pair['mean_delta_right_minus_left']-.02)<1e-12
     assert pair['paired_mc_standard_error_rms']<1e-14
+
+def test_front_view_seven_dimensional_native_reference():
+    from scripts.manifeel.generate_usb_utility_labels import check_policy
+    policy, batch = model_and_batch('front', 7)
+    result = check_policy(policy, batch)
+    assert result['feature_masks_exact'] and result['draws_checked'] == 64

@@ -2,6 +2,11 @@
   "version": 1,
   "repositories": [
     {
+      "path": "code/AdaViP/third_party/simpletouch_native",
+      "url": "https://github.com/PIER-Lab/SimpleTouch.git",
+      "commit": "5f670844a5d24cbf09081ae204872914c139e88d"
+    },
+    {
       "path": "code/AdaViP/third_party/manifeel",
       "url": "https://github.com/ggkiller-air/manifeel.git",
       "commit": "7d117b79f19e7d0cd2e7529ac8082a544f2839b9"

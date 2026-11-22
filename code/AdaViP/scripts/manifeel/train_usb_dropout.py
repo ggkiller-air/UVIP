@@ -28,15 +28,20 @@ LAYOUTS = {
 
 
 def make_config(layout: str, dropout: float, output: Path, archive: Path | None = None,
-                *, checkpoint_every_epochs: int = 100, stop_after_epochs: int = 0):
+                *, task_id: str = "usb_insertion", checkpoint_every_epochs: int = 100, stop_after_epochs: int = 0):
     if layout not in LAYOUTS or dropout not in RATES:
         raise ValueError("Unknown USB experiment cell")
     if checkpoint_every_epochs < 1 or not 0 <= stop_after_epochs <= 1000:
         raise ValueError("Require positive checkpoint interval and stop_after_epochs in [0, 1000]")
-    cfg = teacher_config("usb_insertion", "two", False, output)
+    if layout == "all" and task_id != "usb_insertion":
+        raise ValueError("All-input layout is defined for USB only")
+    cfg = teacher_config(task_id, "two", False, output)
     cfg.name = f"usb_{layout}_drop{round(dropout * 100):02d}_batch8_ep1000_seed42"
+    if task_id != "usb_insertion":
+        cfg.name = f"{task_id}_{layout}_drop{round(dropout * 100):02d}_batch8_ep1000_seed42"
     cfg._target_ = "adavip.manifeel.usb_dropout.USBDropoutWorkspace"
-    cfg.shape_meta = {"obs": {**{key: {"shape": [3, 256, 256], "type": "rgb"} for key in LAYOUTS[layout]},
+    if layout == "all":
+        cfg.shape_meta = {"obs": {**{key: {"shape": [3, 256, 256], "type": "rgb"} for key in LAYOUTS[layout]},
                               "state": {"shape": [7], "type": "low_dim"}}, "action": {"shape": [6]}}
     cfg.task.dataset.shape_meta = "${shape_meta}"
     cfg.task.dataset._target_ = "adavip.manifeel.usb_dropout.USBUpstreamDataset"

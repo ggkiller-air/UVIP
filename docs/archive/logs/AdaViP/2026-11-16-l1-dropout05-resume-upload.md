@@ -35,3 +35,16 @@
   step221811 with400demonstrations/71265anchors/batch64. First resumed update
   and checkpoint completed atstep221812 before decoded RAM-cache loading.
   Other queued/running jobs were untouched.
+
+## E200/E250/E300 follow-up upload
+
+- At21:06CST,513918 remained RUNNING; metrics showed320completed epochs and
+  training inE321. New fixed checkpoints since continuation were E200
+  (10:58:18),E250(15:04:31),E300(19:10:41). NoE350snapshot existed.
+- Uploaded these3snapshots to the existing `ManiFeel/stage1/drop05/` directory
+  as `epoch200.ckpt`, `epoch250.ckpt`, `epoch300.ckpt`, total15027435317bytes.
+  All3committed and remote paths/byte sizes verified at21:09:32CST; no existing
+  remote path-size changes. Training was left running.
+- Direct authenticated HTTPS SDK transfer, proxy variables removed, no Git
+  transport or independent hash pass. Manifest, staging, logs and SUCCESS.json:
+  `/data/wangzihao/outputs/modelscope_uploads/UVIP_ManiFeel_stage1_drop05_E200_E250_E300_20261116/`.
