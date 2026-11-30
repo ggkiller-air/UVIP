@@ -60,6 +60,7 @@ class SingleTaskTeacherEncoder(nn.Module):
         if set(shape_meta["obs"]) != {*self.image_keys, "state"}:
             raise ValueError("State is required; language and extra inputs are unsupported")
         self.n_obs_steps, self.token_dim = n_obs_steps, token_dim
+        self.condition_dim = token_dim
         self.image_feature_dim = image_feature_dim
         backbone = get_resnet("resnet18", weights=None) if rgb_model is None else copy.deepcopy(rgb_model)
         backbone = replace_submodules(backbone, lambda module: isinstance(module, nn.BatchNorm2d),
@@ -77,12 +78,12 @@ class SingleTaskTeacherEncoder(nn.Module):
         self.register_buffer("image_mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
         self.register_buffer("image_std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
 
-    def encode_tokens(self, observations: dict[str, Tensor]) -> Tensor:
-        """Return image-history tokens followed by the always-present state token."""
+    def image_histories(self, observations: dict[str, Tensor]) -> dict[str, Tensor]:
+        """Encode each observed frame once, preserving its time index."""
         batch_size = observations["state"].shape[0]
         if set(observations) != {*self.image_keys, "state"}:
             raise ValueError("Observation keys differ from the training contract")
-        tokens = []
+        histories = {}
         for key in self.image_keys:
             images = observations[key]
             if tuple(images.shape) != (batch_size, self.n_obs_steps, *self.shape_meta["obs"][key]["shape"]):
@@ -90,12 +91,21 @@ class SingleTaskTeacherEncoder(nn.Module):
             # Match the pinned official pipeline: range-normalizer then ImageNet transform.
             images = (images.flatten(0, 1) - self.image_mean) / self.image_std
             features = self.image_encoders[key](images)
-            tokens.append(self.temporal_projections[key](features.reshape(batch_size, -1)))
-        state = observations["state"]
+            histories[key] = features.reshape(batch_size, self.n_obs_steps, self.image_feature_dim)
+        return histories
+
+    def history_tokens(self, histories: dict[str, Tensor], state: Tensor) -> Tensor:
+        """Project the image histories and robot state into modality tokens."""
+        batch_size = state.shape[0]
+        tokens = [self.temporal_projections[key](histories[key].flatten(1)) for key in self.image_keys]
         if tuple(state.shape) != (batch_size, self.n_obs_steps, 7):
             raise ValueError("state must have shape [B,To,7]")
         tokens.append(self.state_projection(state.flatten(1)))
         return torch.stack(tokens, 1) + self.sensor_identity
+
+    def encode_tokens(self, observations: dict[str, Tensor]) -> Tensor:
+        """Return image-history tokens followed by the state token."""
+        return self.history_tokens(self.image_histories(observations), observations["state"])
 
     def fuse_tokens(self, tokens: Tensor, presence: Tensor) -> Tensor:
         """Mask only image tokens, preserving state and explicit presence indicators."""
@@ -134,7 +144,7 @@ class SingleTaskTeacherPolicy(BaseImagePolicy):
         self.register_buffer("condition_probabilities", torch.tensor(
             [full_input_probability] + [(1 - full_input_probability) / (len(masks) - 1)] * (len(masks) - 1)))
         self.normalizer = LinearNormalizer()
-        self.model = ConditionalUnet1D(input_dim=self.action_dim, global_cond_dim=obs_encoder.token_dim,
+        self.model = ConditionalUnet1D(input_dim=self.action_dim, global_cond_dim=obs_encoder.condition_dim,
             diffusion_step_embed_dim=diffusion_step_embed_dim, down_dims=list(down_dims),
             kernel_size=kernel_size, n_groups=n_groups, cond_predict_scale=cond_predict_scale)
 

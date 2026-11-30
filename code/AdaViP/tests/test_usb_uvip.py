@@ -92,6 +92,45 @@ class TinyDataset:
     def get_validation_dataset(self): return self
 
 
+@pytest.mark.parametrize('direct', [False, True])
+def test_ball_fusion_warmup_and_native_condition(tmp_path, direct):
+    """Only fusion and predictor receive warmup gradients; native order is frame-major."""
+    cfg = tiny(tmp_path, 'A')
+    cfg.shape_meta.obs.front = cfg.shape_meta.obs.pop('wrist')
+    cfg.shape_meta.obs = {key: cfg.shape_meta.obs[key] for key in ('front', 'right_tactile_camera_taxim', 'state')}
+    cfg.shape_meta.action.shape = [7]
+    cfg.policy.shape_meta = cfg.policy.obs_encoder.shape_meta = cfg.shape_meta
+    cfg.policy.obs_encoder.direct_condition = direct
+    cfg.policy.warmup_fusion = True
+    model = hydra.utils.instantiate(cfg.policy)
+    batch, normalizer = batch_and_normalizer(cfg)
+    batch['action'] = torch.randn(3, 16, 7)
+    batch['utility'] = torch.randn(3, 2)
+    model.set_normalizer(normalizer)
+    ids = torch.zeros(3, dtype=torch.long)
+    model.configure_epoch(0, 1)
+    model.losses(batch, ids).mean().backward()
+    gradients = {n for n, p in model.named_parameters() if p.grad is not None and p.grad.abs().sum() > 0}
+    expected = {n for n, p in model.named_parameters()
+                if n.startswith(('obs_encoder.utility_predictor.', 'obs_encoder.fusion.'))}
+    assert gradients == expected == {n for n, p in model.named_parameters() if p.requires_grad}
+    model.configure_epoch(1, 1)
+    model.zero_grad(set_to_none=True)
+    obs = model.normalizer.normalize(batch['obs'])
+    condition, utility = model.obs_encoder.encode_with_utility(obs)
+    utility.sum().backward()
+    assert all(p.grad is None for p in model.obs_encoder.fusion.parameters())
+    if direct:
+        enc = model.obs_encoder
+        histories = enc.image_histories(obs)
+        native = torch.cat((histories['front'], histories['right_tactile_camera_taxim'], obs['state']), -1)
+        torch.testing.assert_close(condition, native.flatten(1), atol=0, rtol=0)
+        assert enc.attention is None and enc.final_mlp is None
+    model.losses(batch, ids).mean().backward()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.model.parameters())
+    assert model.predict_action(batch['obs'])['action'].shape == (3, 8, 7)
+
+
 @pytest.mark.parametrize('variant',['A','E','F'])
 def test_exact_resume_across_warmup_and_stop(tmp_path,variant):
     cfg = tiny(tmp_path,variant)

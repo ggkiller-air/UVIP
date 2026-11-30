@@ -18,18 +18,25 @@ from adavip.manifeel.usb_utility_labels import complete_index
 class USBUVIPEncoder(SingleTaskTeacherEncoder):
     """Three history tokens, optionally FiLM-modulated, fused by attention or MLP."""
 
-    def __init__(self, variant: str, **kwargs):
+    def __init__(self, variant: str, direct_condition: bool = False, **kwargs):
         if variant not in 'ABCDEF' or len(variant) != 1:
             raise ValueError('Unknown USB ablation')
         super().__init__(**kwargs)
         self.variant = variant
+        self.direct_condition = direct_condition
         d = self.token_dim
+        film_width = d
+        if direct_condition:
+            if variant != 'A' or self.image_keys != ('front', 'right_tactile_camera_taxim'):
+                raise ValueError('Direct conditioning requires the front-camera full UVIP architecture')
+            film_width = self.image_feature_dim
+            self.condition_dim = self.n_obs_steps * (2 * film_width + 7)
         # Construct common heads before pruning to preserve common initialization.
         self.utility_predictor = nn.Sequential(nn.Linear(d, d), nn.SiLU(), nn.Linear(d, 2))
         self.z_projection = nn.Sequential(nn.Linear(d, 64), nn.SiLU())
         self.utility_projection = nn.Sequential(nn.Linear(2, 64), nn.SiLU())
         self.hypernets = nn.ModuleList([nn.Sequential(nn.Linear(128, 128), nn.SiLU(),
-                                                    nn.Linear(128, 2*d)) for _ in range(2)])
+                                                    nn.Linear(128, 2*film_width)) for _ in range(2)])
         for net in self.hypernets:
             nn.init.zeros_(net[-1].weight)
             nn.init.zeros_(net[-1].bias)
@@ -45,9 +52,9 @@ class USBUVIPEncoder(SingleTaskTeacherEncoder):
             self.utility_predictor = self.utility_projection = self.query_projection = None
         if variant in 'CD':
             self.hypernets = self.z_projection = self.utility_projection = None
-        if variant in 'EF':
+        if variant in 'EF' or direct_condition:
             self.attention = self.norm = self.ff = self.query_projection = None
-        else:
+        if variant not in 'EF':
             self.final_mlp = None
         if variant in 'BE':
             for net in self.hypernets:
@@ -55,12 +62,14 @@ class USBUVIPEncoder(SingleTaskTeacherEncoder):
                 net[0].in_features = 64
         # D does not need a utility/context branch beyond its ordinary attention query.
 
-    def encode_with_utility(self, observations):
+    def encode_with_utility(self, observations, *, train_fusion_from_utility=False):
         """Detach utility supervision inputs and action conditioning separately."""
-        tokens = self.encode_tokens(observations)
+        histories = self.image_histories(observations)
+        tokens = self.history_tokens(histories, observations['state'])
         flags = tokens.new_ones((len(tokens), 2))
         z = self.fusion(torch.cat((tokens.flatten(1), flags), -1))
-        utility = self.utility_predictor(z.detach()) if self.utility_predictor is not None else None
+        predictor_input = z if train_fusion_from_utility else z.detach()
+        utility = self.utility_predictor(predictor_input) if self.utility_predictor is not None else None
         if self.hypernets is not None:
             context = self.z_projection(z)
             if self.utility_projection is not None:
@@ -68,7 +77,13 @@ class USBUVIPEncoder(SingleTaskTeacherEncoder):
             modulated = []
             for i, net in enumerate(self.hypernets):
                 gamma, beta = net(context).chunk(2, -1)
-                modulated.append(tokens[:, i] * (1 + gamma) + beta)
+                if self.direct_condition:
+                    feature = histories[self.image_keys[i]]
+                    modulated.append(feature * (1 + gamma[:, None]) + beta[:, None])
+                else:
+                    modulated.append(tokens[:, i] * (1 + gamma) + beta)
+            if self.direct_condition:
+                return torch.cat((*modulated, observations['state']), -1).flatten(1), utility
             tokens = torch.stack((*modulated, tokens[:, 2]), 1)
         if self.attention is None:
             condition = self.final_mlp(tokens.flatten(1))
@@ -89,24 +104,27 @@ class USBUVIPEncoder(SingleTaskTeacherEncoder):
 class USBUVIPPolicy(SingleTaskTeacherPolicy):
     """Fresh DDPM action model; utility loss trains only the detached predictor."""
 
-    def __init__(self, utility_rms=(1., 1.), utility_weight=.05, **kwargs):
+    def __init__(self, utility_rms=(1., 1.), utility_weight=.05, warmup_fusion=False, **kwargs):
         super().__init__(**kwargs)
         rms = torch.as_tensor(utility_rms, dtype=torch.float32)
         if rms.shape != (2,) or not torch.isfinite(rms).all() or (rms <= 0).any():
             raise ValueError('Need two positive training-only utility RMS values')
         self.register_buffer('utility_rms', rms)
         self.utility_weight = utility_weight
+        self.warmup_fusion = warmup_fusion
         self.utility_only = False
         self.last_metrics = {}
 
     def configure_epoch(self, epoch, warmup_epochs):
-        """Freeze all but the predictor for its first epoch, then train end-to-end."""
+        """Warm up the utility predictor and optionally its upstream fusion MLP."""
         self.utility_only = self.obs_encoder.utility_predictor is not None and epoch < warmup_epochs
         self.requires_grad_(not self.utility_only)
         self._dummy_variable.requires_grad_(False)
         self.normalizer.requires_grad_(False)
         if self.obs_encoder.utility_predictor is not None:
             self.obs_encoder.utility_predictor.requires_grad_(True)
+        if self.utility_only and self.warmup_fusion:
+            self.obs_encoder.fusion.requires_grad_(True)
 
     def initialize_resnets(self, teacher_state):
         """Strictly copy only independent EMA ResNet tensors from the native teacher."""
@@ -122,7 +140,8 @@ class USBUVIPPolicy(SingleTaskTeacherPolicy):
         """Use signed utility targets in vision/tactile order and native epsilon MSE."""
         if bool(condition_ids.any()):
             raise ValueError('No Stage2 input dropout')
-        condition, utility = self.obs_encoder.encode_with_utility(self.normalizer.normalize(batch['obs']))
+        condition, utility = self.obs_encoder.encode_with_utility(
+            self.normalizer.normalize(batch['obs']), train_fusion_from_utility=self.utility_only and self.warmup_fusion)
         utility_loss = condition.new_zeros(len(condition))
         if utility is not None:
             target = batch['utility'].to(utility) / self.utility_rms

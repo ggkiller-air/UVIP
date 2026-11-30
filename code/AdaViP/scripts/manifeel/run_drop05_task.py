@@ -15,6 +15,7 @@ import torch
 from diffusion_policy.common.pytorch_util import dict_apply
 
 from adavip.manifeel.usb_utility_labels import complete_index
+from adavip.manifeel.full_sensor_workspace import normalizer_fingerprint
 from adavip.manifeel.utility_label_store import atomic_json
 from scripts.manifeel.generate_usb_utility_labels import check_policy, fingerprint, generate, load_teacher
 from scripts.manifeel.train_single_task_teacher import verify_checkpoint
@@ -26,6 +27,62 @@ REFERENCE = {
     'peg_insertion': 50, 'gear_assembly': 50, 'peg_reorientation': 50,
     'object_search': 50, 'ball_sorting': 100,
 }
+BALL_FUSION_RUNS = ('attention_fresh', 'direct_fresh', 'direct_teacher')
+
+
+def student_config(root, task, stage, archive):
+    """Bind each single-task student to its teacher, labels and architecture."""
+    joint = stage in BALL_FUSION_RUNS
+    if joint and task != 'ball_sorting':
+        raise ValueError('Fusion warmup series is defined for Ball Sorting')
+    variant = 'A' if joint else stage
+    supervised = variant in ('A', 'C')
+    if supervised:
+        receipt = json.loads((root / 'drop05/COMPLETE.json').read_text())
+        if receipt['contract'] != fingerprint(json.loads((root / 'contract.json').read_text())):
+            raise ValueError('Utility labels belong to a different teacher')
+    cfg = stage2_config(variant, '05', root / stage, archive / stage, root, task_id=task,
+                        teacher_rates=('05',), require_labels=supervised, stop_epoch=200, save_every=10)
+    if joint:
+        cfg.name = f'ball_sorting_{stage}_fusion_warmup_b8'
+        cfg.policy.warmup_fusion = True
+        cfg.policy.obs_encoder.direct_condition = stage != 'attention_fresh'
+        cfg.uvip.inherit_unet = stage == 'direct_teacher'
+        if cfg.uvip.inherit_unet:
+            cfg.uvip.initialization = 'EMA ResNets and complete action U-Net; fresh optimizer and scheduler'
+    return cfg
+
+
+@torch.no_grad()
+def initialize_direct(workspace, dataset):
+    """Verify the identity-FiLM condition and inherited denoiser on a real window."""
+    spec = workspace.cfg.uvip.teacher
+    with torch.random.fork_rng(devices=[]):
+        teacher, _, _ = load_teacher(spec, 'cpu')
+        student = workspace.model
+        student.initialize_resnets(teacher.state_dict())
+        if workspace.cfg.uvip.inherit_unet:
+            student.model.load_state_dict(teacher.model.state_dict(), strict=True)
+        workspace.ema_model.load_state_dict(student.state_dict(), strict=True)
+        if normalizer_fingerprint(dataset.get_normalizer()) != spec.normalizer_sha256:
+            raise ValueError('Stage 2 and teacher normalizers differ')
+        batch = torch.utils.data.default_collate([dataset[0], dataset[len(dataset) // 2]])
+        obs = teacher.normalizer.normalize(batch['obs'])
+        native = teacher.obs_encoder({k: v.flatten(0, 1) for k, v in obs.items()}).reshape(len(batch['action']), -1)
+        condition, _ = student.obs_encoder.encode_with_utility(obs)
+        if native.shape != (len(batch['action']), 2062):
+            raise ValueError('Unexpected Ball Sorting condition')
+        torch.testing.assert_close(condition, native, rtol=1e-5, atol=1e-6)
+        errors = {'condition_max_abs': float((condition - native).abs().max())}
+        if workspace.cfg.uvip.inherit_unet:
+            noisy = torch.randn_like(batch['action'])
+            time = torch.tensor([17, 73])
+            expected = teacher.model(noisy, time, global_cond=native)
+            actual = student.model(noisy, time, global_cond=condition)
+            torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-6)
+            errors['epsilon_max_abs'] = float((actual - expected).abs().max())
+        workspace.log('direct_initialized', teacher=spec.checkpoint,
+                      inherit_unet=workspace.cfg.uvip.inherit_unet, **errors)
 
 
 def publish_teacher(root, task, dataset):
@@ -66,14 +123,9 @@ def train(root, task, stage, archive):
     """Start or resume one stage without resetting the reference policy's schedule."""
     out = root / stage
     epoch = REFERENCE[task]
-    is_student = stage in ('A', 'B', 'C', 'D')
+    is_student = stage in ('A', 'B', 'C', 'D', *BALL_FUSION_RUNS)
     if is_student:
-        if stage in ('A', 'C'):
-            receipt = json.loads((root / 'drop05/COMPLETE.json').read_text())
-            if receipt['contract'] != fingerprint(json.loads((root / 'contract.json').read_text())):
-                raise ValueError('Utility labels belong to a different teacher')
-        cfg = stage2_config(stage, '05', out, archive / stage, root, task_id=task, teacher_rates=('05',),
-                            require_labels=stage in ('A', 'C'), stop_epoch=200, save_every=10)
+        cfg = student_config(root, task, stage, archive)
     else:
         cfg = dp_config('paper', .05, out, archive / 'dp' if stage != 'smoke' else None, task_id=task,
                         checkpoint_every_epochs=10, stop_after_epochs=epoch * (2 if stage == 'continue' else 1))
@@ -91,7 +143,10 @@ def train(root, task, stage, archive):
         cfg.resume = json.loads((root / 'contract.json').read_text())['teachers']['05']['checkpoint']
     workspace = hydra.utils.get_class(cfg._target_)(cfg)
     if is_student and not cfg.resume:
-        initialize(workspace)
+        if workspace.model.obs_encoder.direct_condition:
+            initialize_direct(workspace, dataset)
+        else:
+            initialize(workspace)
     for sig in (signal.SIGUSR1, signal.SIGTERM):
         signal.signal(sig, lambda signum, _: workspace.request_stop(signal.Signals(signum).name))
     if stage == 'smoke':
@@ -116,7 +171,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('task', choices=REFERENCE)
-    parser.add_argument('stage', choices=('smoke', 'reference', 'continue', 'drop05', 'A', 'B', 'C', 'D'))
+    parser.add_argument('stage', choices=('smoke', 'reference', 'continue', 'drop05', 'A', 'B', 'C', 'D',
+                                          *BALL_FUSION_RUNS))
     args = parser.parse_args()
     if torch.cuda.device_count() != 1 or 'H200' not in torch.cuda.get_device_name(0):
         raise RuntimeError('One allocated H200 required')
