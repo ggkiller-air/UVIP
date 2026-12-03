@@ -27,7 +27,7 @@ class USBUVIPEncoder(SingleTaskTeacherEncoder):
         d = self.token_dim
         film_width = d
         if direct_condition:
-            if variant != 'A' or self.image_keys != ('front', 'right_tactile_camera_taxim'):
+            if variant != 'A' or len(self.image_keys) != 2 or self.image_keys[0] != 'front':
                 raise ValueError('Direct conditioning requires the front-camera full UVIP architecture')
             film_width = self.image_feature_dim
             self.condition_dim = self.n_obs_steps * (2 * film_width + 7)
@@ -65,11 +65,17 @@ class USBUVIPEncoder(SingleTaskTeacherEncoder):
     def encode_with_utility(self, observations, *, train_fusion_from_utility=False):
         """Detach utility supervision inputs and action conditioning separately."""
         histories = self.image_histories(observations)
-        tokens = self.history_tokens(histories, observations['state'])
+        return self.fuse_histories(histories, observations['state'], train_fusion_from_utility)
+
+    def fuse_histories(self, histories, state, train_fusion_from_utility=False, detach_action_context=False):
+        """Fuse shared per-frame features with independent utility and action gradient routing."""
+        tokens = self.history_tokens(histories, state)
         flags = tokens.new_ones((len(tokens), 2))
         z = self.fusion(torch.cat((tokens.flatten(1), flags), -1))
         predictor_input = z if train_fusion_from_utility else z.detach()
         utility = self.utility_predictor(predictor_input) if self.utility_predictor is not None else None
+        if detach_action_context:
+            z = z.detach()
         if self.hypernets is not None:
             context = self.z_projection(z)
             if self.utility_projection is not None:
@@ -83,7 +89,7 @@ class USBUVIPEncoder(SingleTaskTeacherEncoder):
                 else:
                     modulated.append(tokens[:, i] * (1 + gamma) + beta)
             if self.direct_condition:
-                return torch.cat((*modulated, observations['state']), -1).flatten(1), utility
+                return torch.cat((*modulated, state), -1).flatten(1), utility
             tokens = torch.stack((*modulated, tokens[:, 2]), 1)
         if self.attention is None:
             condition = self.final_mlp(tokens.flatten(1))

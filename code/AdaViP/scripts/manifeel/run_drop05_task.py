@@ -27,7 +27,7 @@ REFERENCE = {
     'peg_insertion': 50, 'gear_assembly': 50, 'peg_reorientation': 50,
     'object_search': 50, 'ball_sorting': 100,
 }
-BALL_FUSION_RUNS = ('attention_fresh', 'direct_fresh', 'direct_teacher')
+BALL_FUSION_RUNS = ('attention_fresh', 'direct_fresh', 'direct_teacher', 'attention_teacher')
 
 
 def student_config(root, task, stage, archive):
@@ -46,16 +46,22 @@ def student_config(root, task, stage, archive):
     if joint:
         cfg.name = f'ball_sorting_{stage}_fusion_warmup_b8'
         cfg.policy.warmup_fusion = True
-        cfg.policy.obs_encoder.direct_condition = stage != 'attention_fresh'
-        cfg.uvip.inherit_unet = stage == 'direct_teacher'
+        cfg.policy.obs_encoder.direct_condition = stage in ('direct_fresh', 'direct_teacher')
+        cfg.uvip.inherit_unet = stage in ('direct_teacher', 'attention_teacher')
         if cfg.uvip.inherit_unet:
             cfg.uvip.initialization = 'EMA ResNets and complete action U-Net; fresh optimizer and scheduler'
+        if stage == 'attention_teacher':
+            module = 'adavip.manifeel.ball_attention_teacher'
+            cfg._target_ = module + '.TeacherAttentionWorkspace'
+            cfg.policy._target_ = module + '.TeacherAttentionPolicy'
+            cfg.policy.obs_encoder._target_ = module + '.TeacherAttentionEncoder'
+            cfg.uvip.alignment = 'E1 utility SmoothL1 + native condition MSE with unit weights'
     return cfg
 
 
 @torch.no_grad()
 def initialize_direct(workspace, dataset):
-    """Verify the identity-FiLM condition and inherited denoiser on a real window."""
+    """Check native features and the transferred denoiser on shared real windows."""
     spec = workspace.cfg.uvip.teacher
     with torch.random.fork_rng(devices=[]):
         teacher, _, _ = load_teacher(spec, 'cpu')
@@ -69,7 +75,13 @@ def initialize_direct(workspace, dataset):
         batch = torch.utils.data.default_collate([dataset[0], dataset[len(dataset) // 2]])
         obs = teacher.normalizer.normalize(batch['obs'])
         native = teacher.obs_encoder({k: v.flatten(0, 1) for k, v in obs.items()}).reshape(len(batch['action']), -1)
-        condition, _ = student.obs_encoder.encode_with_utility(obs)
+        projected_attention = not student.obs_encoder.direct_condition
+        if projected_attention:
+            projected, _, condition = student.obs_encoder.alignment_features(obs)
+            if projected.shape != native.shape or not torch.isfinite(projected).all():
+                raise ValueError('Invalid initial attention projection')
+        else:
+            condition, _ = student.obs_encoder.encode_with_utility(obs)
         if native.shape != (len(batch['action']), 2062):
             raise ValueError('Unexpected Ball Sorting condition')
         torch.testing.assert_close(condition, native, rtol=1e-5, atol=1e-6)
@@ -81,7 +93,8 @@ def initialize_direct(workspace, dataset):
             actual = student.model(noisy, time, global_cond=condition)
             torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-6)
             errors['epsilon_max_abs'] = float((actual - expected).abs().max())
-        workspace.log('direct_initialized', teacher=spec.checkpoint,
+        event = 'attention_teacher_initialized' if projected_attention else 'direct_initialized'
+        workspace.log(event, teacher=spec.checkpoint,
                       inherit_unet=workspace.cfg.uvip.inherit_unet, **errors)
 
 
@@ -146,7 +159,7 @@ def train(root, task, stage, archive, layout="paper"):
         cfg.resume = json.loads((root / 'contract.json').read_text())['teachers']['05']['checkpoint']
     workspace = hydra.utils.get_class(cfg._target_)(cfg)
     if is_student and not cfg.resume:
-        if workspace.model.obs_encoder.direct_condition:
+        if workspace.model.obs_encoder.direct_condition or stage == 'attention_teacher':
             initialize_direct(workspace, dataset)
         else:
             initialize(workspace)

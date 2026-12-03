@@ -39,7 +39,7 @@ class FullSensorManiFeelDataset(BaseImageDataset):
         self,
         shape_meta: dict,
         dataset_root: str,
-        task_embedding_path: str,
+        task_embedding_path: str | None,
         task_specs: list[dict] | None = None,
         horizon: int = 16,
         n_obs_steps: int = 2,
@@ -55,7 +55,7 @@ class FullSensorManiFeelDataset(BaseImageDataset):
         super().__init__()
         if OmegaConf.is_config(shape_meta):
             shape_meta = OmegaConf.to_container(shape_meta, resolve=True)
-        validate_shape_meta(shape_meta)
+        validate_shape_meta(shape_meta, language=task_embedding_path is not None)
         if n_obs_steps < 1 or n_action_steps < 1 or horizon < n_obs_steps + n_action_steps - 1:
             raise ValueError("horizon must contain observation history and all executed actions")
         if not 0 < val_ratio < 1:
@@ -68,8 +68,10 @@ class FullSensorManiFeelDataset(BaseImageDataset):
         self.task_specs = coerce_task_specs(task_specs)
         if not self.task_specs or len({spec.task_id for spec in self.task_specs}) != len(self.task_specs):
             raise ValueError("Task IDs must be nonempty and unique")
-        self.task_embeddings = load_task_embeddings(task_embedding_path, self.task_specs)
-        validate_task_embedding_dim(shape_meta, self.task_embeddings)
+        self.task_embeddings = {}
+        if task_embedding_path is not None:
+            self.task_embeddings = load_task_embeddings(task_embedding_path, self.task_specs)
+            validate_task_embedding_dim(shape_meta, self.task_embeddings)
         if not all(np.isfinite(value).all() for value in self.task_embeddings.values()):
             raise ValueError("Task embeddings must be finite")
         self.horizon = horizon
@@ -120,11 +122,11 @@ class FullSensorManiFeelDataset(BaseImageDataset):
             })
         self.manifest = {
             "schema": SCHEMA_VERSION, "dataset_version": dataset_version,
-            "source_frequency_hz": source_frequency_hz, "sensor_keys": list(SENSOR_KEYS),
+            "source_frequency_hz": source_frequency_hz, "sensor_keys": list(SENSOR_KEYS if self.task_embeddings else SENSOR_KEYS[:-1]),
             "action_codec": ACTION_CODEC, "shape_meta": self.shape_meta,
             "horizon": horizon, "n_obs_steps": n_obs_steps, "n_action_steps": n_action_steps,
             "seed": seed, "stores": stores,
-            "task_embedding_sha256": hashlib.sha256(Path(task_embedding_path).read_bytes()).hexdigest(),
+            "task_embedding_sha256": hashlib.sha256(Path(task_embedding_path).read_bytes()).hexdigest() if task_embedding_path else None,
             "window_definition": "all real t; obs/action start=t-To+1; clipped padding has zero validity",
         }
         self._normalizer: LinearNormalizer | None = None
@@ -190,8 +192,9 @@ class FullSensorManiFeelDataset(BaseImageDataset):
         if not np.isfinite(state).all() or not np.isfinite(actions).all():
             raise ValueError("Nonfinite state or demonstration action")
         observations["state"] = torch.from_numpy(np.asarray(state, dtype=np.float32))
-        embedding = self.task_embeddings[self.task_specs[task_index].task_id]
-        observations["task_embedding"] = torch.from_numpy(np.repeat(embedding[None], self.n_obs_steps, axis=0))
+        if self.task_embeddings:
+            embedding = self.task_embeddings[self.task_specs[task_index].task_id]
+            observations["task_embedding"] = torch.from_numpy(np.repeat(embedding[None], self.n_obs_steps, axis=0))
         loss_mask = np.zeros((self.horizon, 7), dtype=np.float32)
         loss_mask[:, :self.task_specs[task_index].action_dim] = action_valid[:, None]
         return {
@@ -251,7 +254,8 @@ class FullSensorManiFeelDataset(BaseImageDataset):
         normalizer["state"] = SingleFieldLinearNormalizer.create_fit(state_values, mode=mode, **kwargs)
         for key in IMAGE_KEYS:
             normalizer[key] = get_image_range_normalizer()
-        normalizer["task_embedding"] = SingleFieldLinearNormalizer.create_identity()
+        if self.task_embeddings:
+            normalizer["task_embedding"] = SingleFieldLinearNormalizer.create_identity()
         normalizer.requires_grad_(False)
         if not kwargs:
             self._normalizer = copy.deepcopy(normalizer)

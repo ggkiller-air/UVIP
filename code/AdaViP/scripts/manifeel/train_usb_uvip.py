@@ -26,7 +26,9 @@ def make_config(variant, rate, output, archive=None, labels_root=LABELS, *, task
     """Build the user's E1000 schedule/E200 stop/20-epoch retention contract."""
     if variant not in ('A','B','C','D','E','F') or rate not in ('05','20'):
         raise ValueError('Only requested A--F and dropout05/20 are allowed')
-    cfg = base_config(task_id, 'two', False, output)
+    contract = json.loads((labels_root/'contract.json').read_text())
+    teacher = contract['teachers'][rate]
+    cfg = base_config(task_id, teacher.get('sensor_layout', 'two'), False, output)
     cfg._target_ = 'adavip.manifeel.usb_uvip.USBUVIPWorkspace'
     cfg.name = f'usb_uvip_{variant}_teacher{rate}_b8_e1000_stop200'
     cfg.policy._target_ = 'adavip.manifeel.usb_uvip.USBUVIPPolicy'
@@ -51,9 +53,8 @@ def make_config(variant, rate, output, archive=None, labels_root=LABELS, *, task
     if not require_labels and variant not in ('B', 'D', 'E'):
         raise ValueError('This variant requires utility supervision')
     cfg.task.dataset.labels = str(labels_root/f'drop{rate}') if require_labels else None
-    contract = json.loads((labels_root/'contract.json').read_text())
     cfg.uvip = {'variant': variant, 'teacher_rate': rate,
-                'teacher': contract['teachers'][rate], 'utility_warmup_epochs': int(variant in 'ACF'),
+                'teacher': teacher, 'utility_warmup_epochs': int(variant in 'ACF'),
                 'label_contract': hashlib.sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest(),
                 'utility_scale': 'pooled training-only RMS of dropout05 and dropout20; same scale for all cells',
                 'initialization': 'EMA ResNet tensors only; all other weights and optimizer/scheduler fresh'}

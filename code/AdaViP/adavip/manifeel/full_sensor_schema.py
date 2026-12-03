@@ -36,10 +36,11 @@ def make_shape_meta(
     return {"obs": observations, "action": {"shape": [7]}}
 
 
-def validate_shape_meta(shape_meta: dict) -> None:
+def validate_shape_meta(shape_meta: dict, *, language: bool = True) -> None:
     """Reject reordered semantics, absent sensors and unsupported action spaces."""
-    if set(shape_meta["obs"]) != set(SENSOR_KEYS):
-        raise ValueError(f"Full-sensor observations must be exactly {SENSOR_KEYS}")
+    expected = SENSOR_KEYS if language else SENSOR_KEYS[:-1]
+    if set(shape_meta["obs"]) != set(expected):
+        raise ValueError(f"Full-sensor observations must be exactly {expected}")
     for key in IMAGE_KEYS:
         entry = shape_meta["obs"][key]
         shape = tuple(entry["shape"])
@@ -47,12 +48,13 @@ def validate_shape_meta(shape_meta: dict) -> None:
             raise ValueError(f"{key} must be RGB with positive [3,H,W] shape")
     if tuple(shape_meta["obs"]["state"]["shape"]) != (7,):
         raise ValueError("state must contain position plus quaternion, shape [7]")
-    for key in ("state", "task_embedding"):
+    for key in expected[len(IMAGE_KEYS):]:
         if shape_meta["obs"][key].get("type") != "low_dim":
             raise ValueError(f"{key} must have type low_dim")
-    language_shape = tuple(shape_meta["obs"]["task_embedding"]["shape"])
-    if len(language_shape) != 1 or language_shape[0] <= 0:
-        raise ValueError("task_embedding must have a positive one-dimensional shape")
+    if language:
+        language_shape = tuple(shape_meta["obs"]["task_embedding"]["shape"])
+        if len(language_shape) != 1 or language_shape[0] <= 0:
+            raise ValueError("task_embedding must have a positive one-dimensional shape")
     if tuple(shape_meta["action"]["shape"]) != (7,):
         raise ValueError("The shared action space must have shape [7]")
 

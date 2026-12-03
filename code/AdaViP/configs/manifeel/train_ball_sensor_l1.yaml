@@ -1,0 +1,192 @@
+_target_: adavip.manifeel.ball_sensor_l1.BallSensorWorkspace
+variant: sensor_only
+protocol_variant: ball_sorting_sensor_only
+name: ball_sorting_sensor_only_l1_drop05_b8
+output_dir: /data/wangzihao/experiments/manifeel/ball_sorting_l1_sensor_only_20261203/train
+resume: null
+dataset_root: /data/wangzihao/datasets/manifeel
+task_embedding_path: null
+horizon: 16
+n_obs_steps: 2
+n_action_steps: 8
+shape_meta: &id001
+  obs:
+    front:
+      shape:
+      - 3
+      - 256
+      - 256
+      type: rgb
+    side:
+      shape:
+      - 3
+      - 256
+      - 256
+      type: rgb
+    wrist:
+      shape:
+      - 3
+      - 256
+      - 256
+      type: rgb
+    left_tactile_camera_taxim:
+      shape:
+      - 3
+      - 320
+      - 240
+      type: rgb
+    right_tactile_camera_taxim:
+      shape:
+      - 3
+      - 320
+      - 240
+      type: rgb
+    state:
+      shape:
+      - 7
+      type: low_dim
+  action:
+    shape:
+    - 7
+dataset:
+  _target_: adavip.manifeel.ball_sensor_l1.BallSensorDataset
+  shape_meta: *id001
+  dataset_root: /data/wangzihao/datasets/manifeel
+  task_embedding_path: null
+  task_specs:
+  - task_id: ball_sorting
+    text: ball sorting
+    dataset: sorting_quan_Aug8
+    isaacgym_cfg_name: isaacgym_config_ball_sorting.yaml
+    action_dim: 7
+  horizon: 16
+  n_obs_steps: 2
+  n_action_steps: 8
+  val_ratio: 0.02
+  max_train_episodes: 50
+  seed: 42
+  dataset_version: manifeel_local_nine_task_2026-10-17
+  source_frequency_hz: null
+  decoded_cache_dir: null
+  decoded_cache_mode: ram
+policy:
+  _target_: adavip.manifeel.reference_diffusion_policy.FullSensorReferencePolicy
+  obs_encoder:
+    _target_: adavip.manifeel.ball_sensor_l1.BallSensorEncoder
+    shape_meta: *id001
+    variant: sensor_only
+    n_obs_steps: 2
+    token_dim: 256
+    image_feature_dim: 512
+    use_group_norm: true
+    head_seed: 9042
+  noise_scheduler:
+    _target_: diffusers.schedulers.scheduling_ddpm.DDPMScheduler
+    num_train_timesteps: 100
+    beta_start: 0.0001
+    beta_end: 0.02
+    beta_schedule: squaredcos_cap_v2
+    variance_type: fixed_small
+    clip_sample: true
+    prediction_type: epsilon
+  horizon: 16
+  n_obs_steps: 2
+  n_action_steps: 8
+  num_inference_steps: 100
+  full_input_probability: 0.95
+  mask_weights:
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 0
+  - 0
+  - 1
+  - 1
+  diffusion_step_embed_dim: 128
+  down_dims:
+  - 512
+  - 1024
+  - 2048
+  kernel_size: 5
+  n_groups: 8
+  cond_predict_scale: true
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 8.0e-05
+  betas:
+  - 0.95
+  - 0.999
+  eps: 1.0e-08
+  weight_decay: 1.0e-06
+ema:
+  _target_: diffusion_policy.model.diffusion.ema_model.EMAModel
+  update_after_step: 0
+  inv_gamma: 1.0
+  power: 0.75
+  min_value: 0.0
+  max_value: 0.9999
+dataloader:
+  batch_size: 8
+  num_workers: 8
+  timeout: 180
+  shuffle: false
+  pin_memory: true
+  persistent_workers: true
+  prefetch_factor: 1
+val_dataloader: {}
+training:
+  device: cuda:0
+  seed: 42
+  num_epochs: 1000
+  use_ema: true
+  lr_warmup_steps: 500
+  gradient_clip_norm: 1.0
+  checkpoint_epochs:
+  - 50
+  - 100
+  - 150
+  - 200
+  - 250
+  - 300
+  - 350
+  - 400
+  - 450
+  - 500
+  - 550
+  - 600
+  checkpoint_every_steps: 1000
+  log_every_steps: 20
+diagnostics:
+  samples_per_task: 32
+  noise_repeats: 4
+  gradient_samples: 8
+  gradient_every: 5
+  batch_size: 8
+  seed: 2042
+runtime:
+  archive_dir: /data/wangzihao/archives/manifeel_l1/ball_sorting_l1_sensor_only_20261203
+  expected_samples: 5226
+  expected_episodes: 50
+  stop_after_steps: 0
+  stop_after_epochs: 600
+  samples_per_epoch: 4748
+task:
+  name: ball_sorting
+  env_runner:
+    _target_: adavip.manifeel.device_runner.DeviceAwareManifeelRunner
+    shape_meta: *id001
+    isaacgym_cfg_name: isaacgym_config_ball_sorting.yaml
+    device: cuda:0
+    n_test: 50
+    n_test_vis: 2
+    test_start_seed: 100000
+    max_steps: 500
+    n_obs_steps: 2
+    n_action_steps: 8
+    fps: 10
+    past_action: false
+    tactile_size:
+    - 320
+    - 240

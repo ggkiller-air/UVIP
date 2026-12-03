@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from diffusers import DDPMScheduler
@@ -13,11 +14,11 @@ from diffusion_policy.model.common.normalizer import LinearNormalizer, SingleFie
 from diffusion_policy.policy.diffusion_unet_image_policy import DiffusionUnetImagePolicy
 
 
-def model_and_batch(camera='wrist', action_dim=6):
+def model_and_batch(camera='wrist', action_dim=6, tactile='right_tactile_camera_taxim'):
     torch.manual_seed(42)
     torch.set_num_threads(1)
     shape = {'obs': {key: {'shape': [3, 4, 4], 'type': 'rgb'}
-                     for key in (camera, 'right_tactile_camera_taxim')}, 'action': {'shape': [action_dim]}}
+                     for key in (camera, tactile)}, 'action': {'shape': [action_dim]}}
     shape['obs']['state'] = {'shape': [7], 'type': 'low_dim'}
     encoder = USBDropoutEncoder(shape, nn.Sequential(nn.Conv2d(3, 512, 1),
                                 nn.AdaptiveAvgPool2d(1), nn.Flatten()))
@@ -146,8 +147,9 @@ def test_report_checks_shared_shards_and_emits_pairwise_statistics(tmp_path, mon
     assert abs(pair['mean_delta_right_minus_left']-.02)<1e-12
     assert pair['paired_mc_standard_error_rms']<1e-14
 
-def test_front_view_seven_dimensional_native_reference():
+@pytest.mark.parametrize('tactile', ['left_tactile_camera_taxim', 'right_tactile_camera_taxim'])
+def test_front_view_seven_dimensional_native_reference(tactile):
     from scripts.manifeel.generate_usb_utility_labels import check_policy
-    policy, batch = model_and_batch('front', 7)
+    policy, batch = model_and_batch('front', 7, tactile)
     result = check_policy(policy, batch)
     assert result['feature_masks_exact'] and result['draws_checked'] == 64

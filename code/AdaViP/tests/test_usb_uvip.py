@@ -93,11 +93,13 @@ class TinyDataset:
 
 
 @pytest.mark.parametrize('direct', [False, True])
-def test_ball_fusion_warmup_and_native_condition(tmp_path, direct):
+@pytest.mark.parametrize('tactile', ['left_tactile_camera_taxim', 'right_tactile_camera_taxim'])
+def test_ball_fusion_warmup_and_native_condition(tmp_path, direct, tactile):
     """Only fusion and predictor receive warmup gradients; native order is frame-major."""
     cfg = tiny(tmp_path, 'A')
     cfg.shape_meta.obs.front = cfg.shape_meta.obs.pop('wrist')
-    cfg.shape_meta.obs = {key: cfg.shape_meta.obs[key] for key in ('front', 'right_tactile_camera_taxim', 'state')}
+    cfg.shape_meta.obs = {'front': cfg.shape_meta.obs.front, tactile: cfg.shape_meta.obs.right_tactile_camera_taxim,
+                          'state': cfg.shape_meta.obs.state}
     cfg.shape_meta.action.shape = [7]
     cfg.policy.shape_meta = cfg.policy.obs_encoder.shape_meta = cfg.shape_meta
     cfg.policy.obs_encoder.direct_condition = direct
@@ -123,7 +125,7 @@ def test_ball_fusion_warmup_and_native_condition(tmp_path, direct):
     if direct:
         enc = model.obs_encoder
         histories = enc.image_histories(obs)
-        native = torch.cat((histories['front'], histories['right_tactile_camera_taxim'], obs['state']), -1)
+        native = torch.cat((histories['front'], histories[tactile], obs['state']), -1)
         torch.testing.assert_close(condition, native.flatten(1), atol=0, rtol=0)
         assert enc.attention is None and enc.final_mlp is None
     model.losses(batch, ids).mean().backward()

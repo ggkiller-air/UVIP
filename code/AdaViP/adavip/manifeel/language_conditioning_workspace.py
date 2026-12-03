@@ -28,8 +28,9 @@ from diffusion_policy.common.pytorch_util import dict_apply, optimizer_to
 class BalancedEpochSampler(Sampler[int]):
     """Replay the same task-balanced epoch independently of worker and model RNG."""
 
-    def __init__(self, dataset: object, seed: int, batch_size: int) -> None:
+    def __init__(self, dataset: object, seed: int, batch_size: int, samples_per_epoch: int | None = None) -> None:
         self.weights = torch.cat([torch.full((n,), 1 / n, dtype=torch.double) for n in dataset.task_lengths])
+        self.samples_per_epoch = len(self.weights) if samples_per_epoch is None else samples_per_epoch
         self.seed, self.batch_size, self.epoch, self.offset = seed, batch_size, 0, 0
 
     def set_epoch(self, epoch: int, batch_offset: int) -> None:
@@ -38,11 +39,11 @@ class BalancedEpochSampler(Sampler[int]):
 
     def __iter__(self) -> Iterator[int]:
         generator = torch.Generator().manual_seed(self.seed + self.epoch)
-        order = torch.multinomial(self.weights, len(self.weights), True, generator=generator)
+        order = torch.multinomial(self.weights, self.samples_per_epoch, True, generator=generator)
         return iter(order[self.offset:].tolist())
 
     def __len__(self) -> int:
-        return max(0, len(self.weights) - self.offset)
+        return max(0, self.samples_per_epoch - self.offset)
 
 
 def source_fingerprint() -> str:
@@ -97,7 +98,8 @@ class LanguageConditioningWorkspace(FullSensorWorkspace):
     def _epoch_batches(self, dataset: object, epoch: int) -> Iterator[dict]:
         cfg = self.cfg
         if self._sampler is None:
-            self._sampler = BalancedEpochSampler(dataset, int(cfg.training.seed), int(cfg.dataloader.batch_size))
+            self._sampler = BalancedEpochSampler(dataset, int(cfg.training.seed), int(cfg.dataloader.batch_size),
+                                                 cfg.runtime.get("samples_per_epoch"))
         self._sampler.set_epoch(epoch, self.batch_in_epoch)
         if dataset.cache_directory and not dataset.verified_ram_cache:
             # This is the next actual training update, not a discarded preflight.
@@ -228,7 +230,8 @@ class LanguageConditioningWorkspace(FullSensorWorkspace):
                             "episodes": sum(map(len, dataset.train_episodes)), "global_step": self.global_step,
                             "batch_size": cfg.dataloader.batch_size, "device": str(device),
                             "common_initialization_sha256": self.common_initialization})
-        epoch_steps = math.ceil(len(dataset) / cfg.dataloader.batch_size)
+        samples_per_epoch = int(cfg.runtime.get("samples_per_epoch", len(dataset)))
+        epoch_steps = math.ceil(samples_per_epoch / cfg.dataloader.batch_size)
         total_steps = epoch_steps * cfg.training.num_epochs
         starting_step = self.global_step
         for epoch_index in range(self.epoch, end_epoch):
@@ -324,7 +327,7 @@ class LanguageConditioningWorkspace(FullSensorWorkspace):
                        "train/action_loss": float(state["task_sums"].sum() / state["task_counts"].sum()),
                        "train/task_counts": state["task_counts"].long().tolist(),
                        "train/per_task_action_loss": (state["task_sums"] / state["task_counts"]).tolist(),
-                       "train/samples_per_second": len(dataset) / state["train_seconds"],
+                       "train/samples_per_second": samples_per_epoch / state["train_seconds"],
                        "runtime/diagnostic_seconds": diagnostic["seconds"],
                        "runtime/epoch_wall_seconds": time.perf_counter() - epoch_started,
                        "cumulative_task_counts": self.cumulative_task_counts}

@@ -27,11 +27,13 @@ def make_config(task_id: str, sensors: str, dropout: bool, output: Path,
     spec = next(spec for spec in DEFAULT_TASK_SPECS if spec.task_id == task_id)
     if sensors == "five":
         keys = ("front", "side", "wrist", "left_tactile_camera_taxim", "right_tactile_camera_taxim")
+    elif sensors == "front_left" and task_id == "ball_sorting":
+        keys = ("front", "left_tactile_camera_taxim")
     elif sensors == "two":
         camera = "front" if task_id in ("ball_sorting", "object_search", "peg_reorientation") else "wrist"
         keys = (camera, "right_tactile_camera_taxim")
     else:
-        raise ValueError("sensors must be five or two")
+        raise ValueError(f"Unsupported sensor layout {sensors} for {task_id}")
     cfg.shape_meta = {"obs": {**{key: {"shape": [3, 256, 256], "type": "rgb"} for key in keys},
                               "state": {"shape": [7], "type": "low_dim"}}, "action": {"shape": [spec.action_dim]}}
     cfg.task = {"name": task_id, "isaacgym_cfg_name": spec.isaacgym_cfg_name,

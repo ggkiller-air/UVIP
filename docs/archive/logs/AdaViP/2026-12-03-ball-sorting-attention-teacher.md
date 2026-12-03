@@ -1,0 +1,17 @@
+# Ball Sorting attention with a complete teacher U-Net
+
+Slurm job 640440 requests one H200 on gpu,gpux. The experiment root is `/data/wangzihao/experiments/manifeel/ball_sorting_attention_teacher_20261203`. The frozen training sources, resolved configuration, CPU preflight and scheduler receipt are under this root.
+
+The full A attention output feeds a learned 256-to-2062 linear layer. The two ResNets and entire diffusion U-Net start from the same original native drop05 E100 EMA checkpoint (59,400 updates) as the November 29 series. The contract and K64 labels link to the original eight-task experiment. AdamW, EMA tracking and the scheduler start a new Stage 2 run.
+
+During the first 545 updates, fusion and predictor learn from the existing utility targets. Attention, its output block and the adapter learn from mean squared error against the frame-major native teacher condition. Both loss terms have coefficient one and use separate gradient paths. The teacher backbones and denoiser remain frozen. The diagnostic compares projected and native conditions at matched noise and timesteps on 16 fixed validation windows at both boundaries of E1. From E2 onward training uses the original action and utility objective with weight 0.05 for utility, batch 8 and seed 42. The E1000 schedule stops at E200 and retains checkpoints every ten epochs.
+
+31 focused tests passed. On the real CPU preflight the frozen native feature target and the U-Net epsilon output on identical native conditions both had zero maximum absolute error against the teacher. The actual projected-condition epsilon MSE before warmup was 0.17652. Fusion, predictor, attention and adapter all had nonzero gradients in the warmup check.
+
+The unstarted regular job 640440 was replaced by overload job 640469 at the user's request. The overload launcher uses the same frozen source, inputs and scientific settings. It saves an atomic rolling checkpoint on step 1, every 545 steps and on a handled interruption. Epoch snapshots remain every 10 epochs. The runtime files and submission history are under `runtime/` in the experiment root.
+
+The CPU watchdog polls Slurm every 15 seconds. It follows automatic requeues and submits a replacement after terminal preemption or an infrastructure interruption. The new trainer restores the last complete checkpoint, including AdamW, scheduler, EMA, RNG and the shuffled batch position. A bootstrap monitor in CPU allocation 631162 covers the wait for dedicated CPU monitor job 640474. Simulated terminal preemption, already requeued work and explicit cancellation passed watcher checks.
+
+At 16:06 CST the training step received SIGTERM and committed the checkpoint at global step 5,940 (E11, batch 490). Slurm recorded a batch failure with exit code 1:0. The initial watchdog missed this exit pattern. The watchdog now recognizes a scheduler signal confirmed by the allocation's own final trainer log, and the trainer notifies the batch wrapper after saving on a signal. Verified the epoch, batch and step in the saved checkpoint metadata and submitted overload replacement 640769, with CPU monitor 640770. The matched GPU held-out epsilon MSE fell from 0.13270 before E1 to 0.06807 after E1.
+
+At the user's request the still-pending allocation 640769 was switched in place to account `yangyc`, QoS `user_wangzihao`. CPU monitor 640770 reads the replacement command from the updated registry each poll and uses this regular account for subsequent restarts.

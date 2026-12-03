@@ -21,8 +21,8 @@ class LanguageConditionedObsEncoder(nn.Module):
                  use_group_norm: bool = True, head_seed: int = 9042,
                  rgb_model: nn.Module | None = None) -> None:
         super().__init__()
-        validate_shape_meta(shape_meta)
-        if variant not in ("l1", "l2") or min(n_obs_steps, token_dim, image_feature_dim) < 1:
+        validate_shape_meta(shape_meta, language=variant != "sensor_only")
+        if variant not in ("l1", "l2", "sensor_only") or min(n_obs_steps, token_dim, image_feature_dim) < 1:
             raise ValueError("Expected l1/l2 and positive dimensions")
         self.shape_meta = copy.deepcopy(shape_meta)
         self.variant, self.n_obs_steps, self.token_dim = variant, n_obs_steps, token_dim
@@ -46,6 +46,8 @@ class LanguageConditionedObsEncoder(nn.Module):
         self.fusion = nn.Sequential(
             nn.Linear(6 * token_dim + 6, token_dim), nn.SiLU(), nn.Linear(token_dim, token_dim),
         )
+        if variant == "sensor_only":
+            return
         language_dim = shape_meta["obs"]["task_embedding"]["shape"][0]
         # Restore the common initialization stream before the U-Net is constructed.
         with torch.random.fork_rng(devices=[]):

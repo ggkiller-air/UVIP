@@ -77,9 +77,10 @@ def modality_keys(policy):
     """Identify the two paper-input image blocks in semantic order."""
     keys = policy.obs_encoder.rgb_keys
     cameras = [key for key in keys if key in ('front', 'wrist')]
-    if len(keys) != 2 or len(cameras) != 1 or 'right_tactile_camera_taxim' not in keys:
+    tactile = [key for key in keys if key in ('left_tactile_camera_taxim', 'right_tactile_camera_taxim')]
+    if len(keys) != 2 or len(cameras) != 1 or len(tactile) != 1:
         raise ValueError(f'Unexpected paper-input sensors: {keys}')
-    return cameras[0], 'right_tactile_camera_taxim'
+    return cameras[0], tactile[0]
 
 
 @torch.inference_mode()
@@ -94,7 +95,7 @@ def conditionings(policy, observations):
     batch = len(observations["state"])
     if encoder.presence is not None:
         raise ValueError("Stale encoder presence mask")
-    # Sorted native layout is tactile512, vision512, state7, for each frame.
+    # Each frame follows the native sorted RGB-key order, then the seven state values.
     features = encoder(flat).reshape(batch, 2, 1031)
     result = [features.flatten(1)]
     for name in modality_keys(policy):
