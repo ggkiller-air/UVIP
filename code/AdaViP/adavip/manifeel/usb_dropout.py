@@ -26,6 +26,8 @@ def removal_conditions(image_keys: list[str]) -> tuple[tuple[str, ...], Tensor]:
     if len(image_keys) > 2:
         for name, tactile in (("all_cameras", False), ("both_tactile", True)):
             mask = torch.tensor([("tactile" in key) != tactile for key in image_keys])
+            if any(torch.equal(mask, single) for single in masks):
+                continue
             names.append(name)
             masks.append(mask)
     return tuple(names), torch.stack(masks)

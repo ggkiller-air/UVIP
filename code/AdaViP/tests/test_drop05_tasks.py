@@ -6,6 +6,29 @@ import pytest
 from scripts.manifeel.run_drop05_task import REFERENCE, dp_config, stage2_config
 
 
+@pytest.mark.parametrize("group,cameras,tactile,mask_count", [
+    ("A", ["front"], ["left", "right"], 5),
+    ("B", ["front", "wrist"], ["right"], 5),
+    ("C", ["front"], ["left"], 3),
+    ("D", ["front", "side"], ["right"], 5),
+    ("E", ["front", "side", "wrist"], ["left", "right"], 8),
+])
+def test_ball_inputs(group, cameras, tactile, mask_count, tmp_path):
+    from adavip.manifeel.usb_dropout import removal_conditions
+
+    cfg = dp_config(f"inputs_{group}", .05, tmp_path, task_id="ball_sorting",
+                    checkpoint_every_epochs=50, stop_after_epochs=600)
+    keys = [*cameras, *(f"{side}_tactile_camera_taxim" for side in tactile)]
+    for meta in (cfg.shape_meta, cfg.policy.shape_meta, cfg.policy.obs_encoder.shape_meta,
+                 cfg.task.dataset.shape_meta, cfg.task.env_runner.shape_meta):
+        assert list(meta.obs) == [*keys, "state"] and list(meta.action.shape) == [7]
+    _, masks = removal_conditions(keys)
+    assert len(masks) == len(masks.unique(dim=0)) == mask_count
+    assert masks[0].all() and not masks[1:].all(dim=1).any()
+    assert cfg.policy.dropout_probability == .05
+    assert (cfg.training.num_epochs, cfg.runtime.stop_after_epochs, cfg.runtime.checkpoint_every_epochs) == (1000, 600, 50)
+
+
 @pytest.mark.parametrize('task,epoch', REFERENCE.items())
 def test_reference_and_label_free_stage2(task, epoch, tmp_path):
     (tmp_path/'contract.json').write_text(json.dumps({'teachers': {'05': {'task': task}}}))

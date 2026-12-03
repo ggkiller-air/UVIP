@@ -19,7 +19,7 @@ from adavip.manifeel.full_sensor_workspace import normalizer_fingerprint
 from adavip.manifeel.utility_label_store import atomic_json
 from scripts.manifeel.generate_usb_utility_labels import check_policy, fingerprint, generate, load_teacher
 from scripts.manifeel.train_single_task_teacher import verify_checkpoint
-from scripts.manifeel.train_usb_dropout import make_config as dp_config
+from scripts.manifeel.train_usb_dropout import BALL_LAYOUTS, make_config as dp_config
 from scripts.manifeel.train_usb_uvip import initialize, make_config as stage2_config
 
 REFERENCE = {
@@ -119,13 +119,16 @@ def label_task(root):
              epoch=spec['epoch'], updates=spec['global_step'])
 
 
-def train(root, task, stage, archive):
+def train(root, task, stage, archive, layout="paper"):
     """Start or resume one stage without resetting the reference policy's schedule."""
     out = root / stage
     epoch = REFERENCE[task]
     is_student = stage in ('A', 'B', 'C', 'D', *BALL_FUSION_RUNS)
     if is_student:
         cfg = student_config(root, task, stage, archive)
+    elif layout in BALL_LAYOUTS:
+        cfg = dp_config(layout, .05, out, archive / layout if stage != 'smoke' else None,
+                        task_id=task, checkpoint_every_epochs=50, stop_after_epochs=600)
     else:
         cfg = dp_config('paper', .05, out, archive / 'dp' if stage != 'smoke' else None, task_id=task,
                         checkpoint_every_epochs=10, stop_after_epochs=epoch * (2 if stage == 'continue' else 1))
@@ -172,7 +175,7 @@ def main():
     parser.add_argument('root', type=Path)
     parser.add_argument('task', choices=REFERENCE)
     parser.add_argument('stage', choices=('smoke', 'reference', 'continue', 'drop05', 'A', 'B', 'C', 'D',
-                                          *BALL_FUSION_RUNS))
+                                          *BALL_FUSION_RUNS, *BALL_LAYOUTS))
     args = parser.parse_args()
     if torch.cuda.device_count() != 1 or 'H200' not in torch.cuda.get_device_name(0):
         raise RuntimeError('One allocated H200 required')
@@ -182,7 +185,17 @@ def main():
         label_task(root)
     else:
         archive = Path('/data/wangzihao/archives/manifeel_drop05') / args.root.name / args.task
-        train(root, args.task, args.stage, archive)
+        if args.stage in BALL_LAYOUTS:
+            out = root / args.stage
+            smoke = out / 'smoke'
+            smoke.mkdir(parents=True, exist_ok=True)
+            if not (smoke / 'PASS.json').is_file():
+                train(out, args.task, 'smoke', archive, layout=args.stage)
+                if not (smoke / 'PASS.json').is_file():
+                    return
+            train(root, args.task, args.stage, archive, layout=args.stage)
+        else:
+            train(root, args.task, args.stage, archive)
 
 
 if __name__ == '__main__':

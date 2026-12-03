@@ -25,12 +25,23 @@ LAYOUTS = {
     "paper": ("wrist", "right_tactile_camera_taxim"),
     "all": ("front", "side", "wrist", "wrist_2", "left_tactile_camera_taxim", "right_tactile_camera_taxim"),
 }
+LEFT_TAC = "left_tactile_camera_taxim"
+RIGHT_TAC = "right_tactile_camera_taxim"
+BALL_LAYOUTS = {
+    "inputs_A": ("front", LEFT_TAC, RIGHT_TAC),
+    "inputs_B": ("front", "wrist", RIGHT_TAC),
+    "inputs_C": ("front", LEFT_TAC),
+    "inputs_D": ("front", "side", RIGHT_TAC),
+    "inputs_E": ("front", "side", "wrist", LEFT_TAC, RIGHT_TAC),
+}
 
 
 def make_config(layout: str, dropout: float, output: Path, archive: Path | None = None,
                 *, task_id: str = "usb_insertion", checkpoint_every_epochs: int = 100, stop_after_epochs: int = 0):
-    if layout not in LAYOUTS or dropout not in RATES:
-        raise ValueError("Unknown USB experiment cell")
+    if layout not in LAYOUTS and not (task_id == "ball_sorting" and layout in BALL_LAYOUTS):
+        raise ValueError(f"Unknown {task_id} input layout: {layout}")
+    if dropout not in RATES:
+        raise ValueError(f"Unsupported dropout probability: {dropout}")
     if checkpoint_every_epochs < 1 or not 0 <= stop_after_epochs <= 1000:
         raise ValueError("Require positive checkpoint interval and stop_after_epochs in [0, 1000]")
     if layout == "all" and task_id != "usb_insertion":
@@ -40,9 +51,10 @@ def make_config(layout: str, dropout: float, output: Path, archive: Path | None 
     if task_id != "usb_insertion":
         cfg.name = f"{task_id}_{layout}_drop{round(dropout * 100):02d}_batch8_ep1000_seed42"
     cfg._target_ = "adavip.manifeel.usb_dropout.USBDropoutWorkspace"
-    if layout == "all":
-        cfg.shape_meta = {"obs": {**{key: {"shape": [3, 256, 256], "type": "rgb"} for key in LAYOUTS[layout]},
-                              "state": {"shape": [7], "type": "low_dim"}}, "action": {"shape": [6]}}
+    if layout == "all" or layout in BALL_LAYOUTS:
+        keys = LAYOUTS["all"] if layout == "all" else BALL_LAYOUTS[layout]
+        cfg.shape_meta.obs = {**{key: {"shape": [3, 256, 256], "type": "rgb"} for key in keys},
+                              "state": {"shape": [7], "type": "low_dim"}}
     cfg.task.dataset.shape_meta = "${shape_meta}"
     cfg.task.dataset._target_ = "adavip.manifeel.usb_dropout.USBUpstreamDataset"
     cfg.task.env_runner.shape_meta = "${shape_meta}"
