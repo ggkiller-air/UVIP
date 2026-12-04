@@ -1,0 +1,15 @@
+# Ball Sorting Stage 2 from the drop05 single-task L1 E300
+
+The shared teacher is the E300 EMA from `ball_sorting_l1_sensor_only_20261203` (178,200 updates). Job 649985 computes paired K64 signed vision and tactile utilities on 4,356 complete training windows and 120 held-out windows. The interventions remove the three camera tokens together or both tactile tokens together and retain robot state. Both students use the E300 normalizer and the training split's utility RMS.
+
+The two `yangyc` training jobs depend on successful label completion. Job 649988 uses the original attention path with a fresh action U-Net. Job 649989 uses identity-initialized FiLM, the native 256D L1 fusion and the entire teacher U-Net. Both start with the EMA sensor encoder. E1 trains the fusion MLP and utility predictor. The attention path also aligns its output to the frozen teacher condition in E1. E2 onward uses action loss plus 0.05 times utility loss. Both runs use batch 8, seed 42, AdamW at 8e-5 and an E1000 cosine schedule stopping at E200. The rolling checkpoint is written at step 1, every 545 steps and on handled interruptions. Fixed snapshots are archived every ten epochs.
+
+The source snapshot, teacher identity, Slurm wrapper, per-job logs and outputs are under `/data/wangzihao/experiments/manifeel/ball_sorting_l1_e300_stage2_20261204`.
+
+The E300 CPU preflight verified the three native mask conditions and paired epsilon losses on a real window. Both warmup gradient checks passed. The direct condition and predicted epsilon matched the EMA teacher exactly at initialization. The attention U-Net was initialized independently. The focused utility-label and UVIP tests passed (23 tests).
+
+Job 649985 moved in place to the overload account and QoS for labels, with a one-hour backfill minimum. It completed on one H200 on server13 at 15:27:53 CST in 5m27s. All 140 shards passed the generator's checks. An independent read verified the five output hashes, finite label values, and 4,476 unique windows (4,356 train and 120 held out). At 15:28 the dependencies for 649988 and 649989 cleared and both jobs were pending the yangyc group GPU quota.
+
+Both pending Stage 2 jobs then moved in place to overload/overload, with an eight-hour minimum for scheduling backfill and the existing 48-hour maximum. Attention 649988 started on server43 and direct_teacher 649989 on server13, each on one H200. Both passed their initialization gradient checks, wrote a rolling checkpoint and logged optimizer updates.
+
+At 15:46 Slurm cancelled step 649989.0 and the direct trainer saved after SIGTERM. The batch wrapper missed the step-only signal and exited 1. For subsequent attempts the trainer signals the wrapper after saving. Overload job 650188 restored E5 batch 514, step 2694, saved the next rolling checkpoint at 2725 and continued into E6. Independent CPU job 650191 checks both Stage 2 jobs every 15 seconds and resubmits terminal failures to overload with the same run directory. Its scripts, live status and log are under the experiment's monitor directory.

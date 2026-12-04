@@ -142,13 +142,15 @@ def read_shard(path, contract, expected_index, action_dim=6):
     return arrays
 
 
-def generate(policy, datasets, index, root, contract, stopping, *, epoch=100, updates=68700):
+def generate(policy, datasets, index, root, contract, stopping, *, epoch=100, updates=68700,
+             encode=conditionings, mask_description='zero512D post-ResNet image blocks across both frames; state retained',
+             normalization='inherited whole-store official normalizer; raw signed utility'):
     (root/'shards').mkdir(parents=True, exist_ok=True)
     manifest = {'contract': contract, 'conditions': CONDITIONS, 'dimensions': DIMENSIONS,
                 'weights': 'ema', 'epoch': epoch, 'updates': updates, 'counts': np.bincount(index['split']).tolist(),
                 'definition': f'paired masked-minus-full epsilon MSE over16x{policy.action_dim}; weighted uniform t',
-                'mask': 'zero512D post-ResNet image blocks across both frames; state retained',
-                'normalization': 'inherited whole-store official normalizer; raw signed utility'}
+                'mask': mask_description,
+                'normalization': normalization}
     if (root/'manifest.json').exists() and json.loads((root/'manifest.json').read_text()) != json.loads(json.dumps(manifest)):
         raise ValueError('Resume manifest mismatch')
     atomic_json(root/'manifest.json', manifest)
@@ -177,7 +179,7 @@ def generate(policy, datasets, index, root, contract, stopping, *, epoch=100, up
         losses = []
         for offset in range(0, stop-start, 4):
             batch = dict_apply(cpu_batch, lambda x: x[offset:offset+4].to('cuda:0'))
-            conditions = conditionings(policy, batch['obs'])
+            conditions = encode(policy, batch['obs'])
             losses.append(score(policy, batch, conditions, steps[offset:offset+4], noise[offset:offset+4]))
         losses = np.concatenate(losses)
         arrays = {'index': index[start:stop], 'timesteps': steps, 'noise': noise,

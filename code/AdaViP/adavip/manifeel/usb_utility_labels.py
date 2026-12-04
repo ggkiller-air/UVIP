@@ -110,7 +110,7 @@ def conditionings(policy, observations):
 def score(policy, batch, conditions, timesteps, noise, chunk=64):
     """Return individual epsilon MSEs; never invoke the batch-reduced training loss."""
     count, draws = timesteps.shape
-    if noise.shape != (count, draws, 16, policy.action_dim) or conditions.shape != (3, count, 2062):
+    if noise.shape != (count, draws, 16, policy.action_dim) or conditions.ndim != 3 or conditions.shape[:2] != (3, count):
         raise ValueError("Invalid paired scoring shapes")
     if policy.noise_scheduler.config.prediction_type != "epsilon" or chunk < 1:
         raise ValueError("Expected epsilon prediction and positive batching")

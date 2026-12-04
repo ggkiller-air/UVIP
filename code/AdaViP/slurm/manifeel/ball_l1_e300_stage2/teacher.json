@@ -1,0 +1,10 @@
+{
+  "checkpoint": "/data/wangzihao/experiments/manifeel/ball_sorting_l1_sensor_only_20261203/train/checkpoints/epoch300.ckpt",
+  "bytes": 5004932639,
+  "mtime_ns": 1796313791196361089,
+  "normalizer_sha256": "f51f3fc18d9bc91483c9729317535ff2ebf47493d2fd3c242d91947c962e0e7a",
+  "epoch": 300,
+  "global_step": 178200,
+  "dropout": 0.05,
+  "weights": "ema"
+}
