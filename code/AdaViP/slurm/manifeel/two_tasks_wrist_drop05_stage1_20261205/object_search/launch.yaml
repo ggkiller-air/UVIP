@@ -1,0 +1,220 @@
+_target_: adavip.manifeel.usb_dropout.USBDropoutWorkspace
+name: object_search_wrist_drop05_batch8_ep1000_seed42
+output_dir: /data/wangzihao/experiments/manifeel/two_tasks_wrist_drop05_stage1_20261205/object_search/teacher
+resume: null
+horizon: 16
+n_obs_steps: 2
+n_action_steps: 8
+shape_meta:
+  obs:
+    wrist:
+      shape:
+      - 3
+      - 256
+      - 256
+      type: rgb
+    right_tactile_camera_taxim:
+      shape:
+      - 3
+      - 256
+      - 256
+      type: rgb
+    state:
+      shape:
+      - 7
+      type: low_dim
+  action:
+    shape:
+    - 7
+task:
+  name: object_search
+  isaacgym_cfg_name: isaacgym_config_object_search.yaml
+  env_runner:
+    _target_: adavip.manifeel.device_runner.DeviceAwareManifeelRunner
+    shape_meta:
+      obs:
+        wrist:
+          shape:
+          - 3
+          - 256
+          - 256
+          type: rgb
+        right_tactile_camera_taxim:
+          shape:
+          - 3
+          - 256
+          - 256
+          type: rgb
+        state:
+          shape:
+          - 7
+          type: low_dim
+      action:
+        shape:
+        - 7
+    isaacgym_cfg_name: isaacgym_config_object_search.yaml
+    device: cuda:0
+    n_test: 50
+    n_test_vis: 2
+    test_start_seed: 100000
+    max_steps: 500
+    n_obs_steps: 2
+    n_action_steps: 8
+    fps: 10
+    past_action: false
+    tactile_size:
+    - 256
+    - 256
+  dataset:
+    _target_: adavip.manifeel.usb_dropout.USBUpstreamDataset
+    shape_meta:
+      obs:
+        wrist:
+          shape:
+          - 3
+          - 256
+          - 256
+          type: rgb
+        right_tactile_camera_taxim:
+          shape:
+          - 3
+          - 256
+          - 256
+          type: rgb
+        state:
+          shape:
+          - 7
+          type: low_dim
+      action:
+        shape:
+        - 7
+    zarr_path: /data/wangzihao/datasets/manifeel/explore_quan_June17
+    horizon: 16
+    n_obs_steps: 2
+    n_action_steps: 8
+    seed: 42
+    val_ratio: 0.02
+    max_train_episodes: 50
+policy:
+  _target_: adavip.manifeel.usb_dropout.USBDropoutPolicy
+  shape_meta:
+    obs:
+      wrist:
+        shape:
+        - 3
+        - 256
+        - 256
+        type: rgb
+      right_tactile_camera_taxim:
+        shape:
+        - 3
+        - 256
+        - 256
+        type: rgb
+      state:
+        shape:
+        - 7
+        type: low_dim
+    action:
+      shape:
+      - 7
+  noise_scheduler:
+    _target_: diffusers.schedulers.scheduling_ddpm.DDPMScheduler
+    num_train_timesteps: 100
+    beta_start: 0.0001
+    beta_end: 0.02
+    beta_schedule: squaredcos_cap_v2
+    variance_type: fixed_small
+    clip_sample: true
+    prediction_type: epsilon
+  obs_encoder:
+    _target_: adavip.manifeel.usb_dropout.USBDropoutEncoder
+    shape_meta:
+      obs:
+        wrist:
+          shape:
+          - 3
+          - 256
+          - 256
+          type: rgb
+        right_tactile_camera_taxim:
+          shape:
+          - 3
+          - 256
+          - 256
+          type: rgb
+        state:
+          shape:
+          - 7
+          type: low_dim
+      action:
+        shape:
+        - 7
+    rgb_model:
+      _target_: diffusion_policy.model.vision.model_getter.get_resnet
+      name: resnet18
+      weights: null
+    resize_shape: null
+    crop_shape: null
+    random_crop: true
+    use_group_norm: true
+    share_rgb_model: false
+    imagenet_norm: true
+  horizon: 16
+  n_action_steps: 8
+  n_obs_steps: 2
+  num_inference_steps: 100
+  obs_as_global_cond: true
+  diffusion_step_embed_dim: 128
+  down_dims:
+  - 512
+  - 1024
+  - 2048
+  kernel_size: 5
+  n_groups: 8
+  cond_predict_scale: true
+  dropout_probability: 0.05
+ema:
+  _target_: diffusion_policy.model.diffusion.ema_model.EMAModel
+  update_after_step: 0
+  inv_gamma: 1.0
+  power: 0.75
+  min_value: 0.0
+  max_value: 0.9999
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 8.0e-05
+  betas:
+  - 0.95
+  - 0.999
+  eps: 1.0e-08
+  weight_decay: 1.0e-06
+dataloader:
+  batch_size: 8
+  num_workers: 3
+  pin_memory: true
+  persistent_workers: false
+  prefetch_factor: 1
+  timeout: 180
+val_dataloader:
+  batch_size: 8
+  num_workers: 1
+  pin_memory: true
+  persistent_workers: false
+  prefetch_factor: 1
+  timeout: 180
+training:
+  use_ema: true
+  seed: 42
+  device: cuda:0
+  num_epochs: 1000
+runtime:
+  log_every_steps: 20
+  checkpoint_every_steps: 4770
+  checkpoint_every_epochs: 50
+  validate_every: 0
+  stop_after_epochs: 400
+  checkpoint_first_step: false
+  archive_dir: /data/wangzihao/archives/manifeel_drop05/two_tasks_wrist_drop05_stage1_20261205/object_search/teacher
+obs_as_global_cond: true
+n_latency_steps: 0
